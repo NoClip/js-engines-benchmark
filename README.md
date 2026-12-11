@@ -449,6 +449,26 @@ To benchmark any other JavaScript runtime (e.g. SpiderMonkey, Hermes, or an expe
 - `command`: Binary executable name (on `PATH`) or relative/absolute path.
 - `args`: Command-line arguments. `{file}` is automatically substituted with the path to the benchmark script.
 - `enabled`: `"auto"` (probes system for presence), `true` (always run), or `false` (disabled).
+- `env` (optional): environment variables that may hold the binary path, e.g. `["SM_PATH"]`. `<ID>_PATH` and `<ID>_BIN` (e.g. `SPIDERMONKEY_PATH`) are always checked too.
+- `paths` (optional): candidate binary locations, e.g. `["bin/js", "~/.jsvu/bin/spidermonkey"]`. `~`, `$VAR` and `%VAR%` are expanded, and relative paths are taken from the suite folder.
+
+### How an engine binary is found (same on Windows, Linux and macOS)
+
+1. An environment override (`env`, then `<ID>_PATH` / `<ID>_BIN`).
+2. A copy installed in the local `.engines/<id>/` folder.
+3. `--auto-install`, when the engine has `install` metadata.
+4. `command`, when it is a path.
+5. Each entry in `paths`.
+6. The system `PATH`.
+7. Running `command` with `version_args`.
+
+You never write `.exe`: on Windows, `.exe`, `.cmd` and the other `PATHEXT` suffixes are tried automatically, so `bin/r8` finds `bin/r8.exe`. For example, to benchmark a local r8 build:
+
+```bash
+R8_PATH=../r8/target/release/r8 python3 runner.py --engines r8 v8_jitless
+```
+
+A sibling checkout at `../r8` with a release build is found without any variable.
 
 ---
 

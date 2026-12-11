@@ -38,14 +38,52 @@ def load_engine_registry():
         data = json.load(f)
     return data.get("engines", [])
 
+IS_WINDOWS = os.name == "nt"
+# Windows runs a bare name through PATHEXT; mirror that for explicit paths.
+EXE_SUFFIXES = [x.lower() for x in os.environ.get("PATHEXT", ".EXE;.CMD;.BAT").split(";") if x] if IS_WINDOWS else []
+
+def _expand_path(raw):
+    """Expand ~ and $VAR / %VAR%; resolve relative paths against the suite directory."""
+    path = Path(os.path.expandvars(os.path.expanduser(str(raw))))
+    return path if path.is_absolute() else BASE_DIR / path
+
+def _as_executable(path):
+    """Return the runnable file for path (adding .exe/.cmd/... on Windows), or None."""
+    candidates = [path]
+    if IS_WINDOWS and path.suffix.lower() not in EXE_SUFFIXES:
+        candidates += [path.with_name(path.name + suffix) for suffix in EXE_SUFFIXES]
+    for cand in candidates:
+        if cand.is_file() and (IS_WINDOWS or os.access(cand, os.X_OK)):
+            return cand.resolve()
+    return None
+
+def _env_overrides(engine):
+    """Env vars that may point at the engine binary: the config's "env" list, then <ID>_PATH and <ID>_BIN."""
+    engine_id = engine.get("id", "").upper().replace("-", "_")
+    return list(engine.get("env", [])) + [f"{engine_id}_PATH", f"{engine_id}_BIN"]
+
 def check_engine_availability(engine, auto_install=False):
-    # 0. Check if engine is already provisioned in local .engines/<id>/
+    """Locate an engine binary the same way on Windows, Linux and macOS.
+
+    Order: env override, local .engines/ install, optional auto-install, "command" as a
+    path, the config's "paths" candidates, the system PATH, then a --version probe.
+    """
+    # 1. An explicit environment override wins (e.g. R8_PATH, V8_STANDALONE_PATH).
+    for var in _env_overrides(engine):
+        value = os.environ.get(var)
+        if value:
+            found = _as_executable(_expand_path(value))
+            if found:
+                engine["command"] = str(found)
+                return True
+
+    # 2. Already provisioned in the local .engines/<id>/ directory.
     installed = get_installed_path(engine)
     if installed and installed.is_file():
         engine["command"] = str(installed)
         return True
 
-    # 1. If auto_install requested and engine has install metadata, provision official prebuilt
+    # 3. Provision the official prebuilt binary when asked to.
     if auto_install and engine.get("install"):
         newly_installed = install_engine(engine)
         if newly_installed and newly_installed.is_file():
@@ -53,67 +91,33 @@ def check_engine_availability(engine, auto_install=False):
             return True
 
     cmd_raw = engine.get("command", "")
-    cmd_path = Path(cmd_raw)
 
-    # 2. Check if direct executable path exists
-    if cmd_path.exists() and cmd_path.is_file():
-        return True
-
-    # 3. Check if relative to BASE_DIR
-    rel_path = (BASE_DIR / cmd_raw).resolve()
-    if rel_path.exists() and rel_path.is_file():
-        engine["command"] = str(rel_path)
-        return True
-
-    # 4. Check environment variables
-    if engine.get("id") == "r8":
-        r8_env = os.environ.get("R8_PATH") or os.environ.get("R8_BIN")
-        if r8_env and Path(r8_env).is_file():
-            engine["command"] = str(Path(r8_env).resolve())
+    # 4. "command" given as a path (absolute, ~, or relative to the suite).
+    if cmd_raw and (os.sep in cmd_raw or "/" in cmd_raw or cmd_raw.startswith("~")):
+        found = _as_executable(_expand_path(cmd_raw))
+        if found:
+            engine["command"] = str(found)
             return True
 
-        local_bin = [
-            BASE_DIR / "bin" / "r8.exe",
-            BASE_DIR / "bin" / "r8",
-        ]
-        for cand in local_bin:
-            if cand.exists() and cand.is_file():
-                engine["command"] = str(cand.resolve())
-                return True
-
-    if engine.get("id") == "bun":
-        bun_home = Path.home() / ".bun" / "bin" / ("bun.exe" if os.name == "nt" else "bun")
-        if bun_home.exists() and bun_home.is_file():
-            engine["command"] = str(bun_home.resolve())
+    # 5. Well-known install locations from engines.json "paths".
+    for candidate in engine.get("paths", []):
+        found = _as_executable(_expand_path(candidate))
+        if found:
+            engine["command"] = str(found)
             return True
 
-    # 5. Check if executable is available on system PATH
-    found = shutil.which(cmd_raw)
+    # 6. The system PATH (shutil.which honours PATHEXT on Windows).
+    found = shutil.which(cmd_raw) if cmd_raw else None
     if found:
+        engine["command"] = found
         return True
 
-    if engine.get("id") == "javascriptcore":
-        macos_jsc_paths = [
-            Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"),
-            Path("/System/Library/Frameworks/JavaScriptCore.framework/Resources/jsc"),
-        ]
-        for p in macos_jsc_paths:
-            if p.exists() and p.is_file():
-                engine["command"] = str(p)
-                return True
-
-    if engine.get("id") == "r8":
-        found_r8 = shutil.which("r8")
-        if found_r8:
-            engine["command"] = found_r8
-            return True
-
-    # 5. Check version args test
+    # 7. Last resort: the command answers its version flag.
     version_args = engine.get("version_args", [])
-    if version_args:
+    if cmd_raw and version_args:
         try:
-            cmd = [cmd_raw] + version_args
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3)
+            res = subprocess.run([cmd_raw] + version_args, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=3)
             if res.returncode == 0:
                 return True
         except Exception:
@@ -504,6 +508,9 @@ def main():
                 rel_str = "MISMATCH"
             elif e_id == baseline_id:
                 rel_str = "1.00x (Base)"
+            elif mean <= 0 or baseline_mean <= 0:
+                # A run below timer resolution has no meaningful ratio.
+                rel_str = "n/a (below timer resolution)"
             elif speedup >= 1.0:
                 rel_str = f"{speedup:.2f}x faster"
             else:
