@@ -12,6 +12,7 @@ import shutil
 import argparse
 import subprocess
 import statistics
+import math
 from pathlib import Path
 from installer import get_installed_path, install_engine
 
@@ -168,23 +169,30 @@ def run_single_benchmark(engine, script_path):
                 json_part = line[len(PREFIX):].strip()
                 try:
                     payload = json.loads(json_part)
+                    if not isinstance(payload, dict):
+                        continue
+                    duration = payload.get("duration_ms")
+                    if (type(duration) not in (int, float)
+                            or not math.isfinite(duration) or duration < 0
+                            or payload.get("checksum") is None):
+                        continue
                     return {
                         "success": True,
-                        "duration_ms": float(payload.get("duration_ms", wall_duration_ms)),
+                        "duration_ms": float(duration),
+                        "wall_duration_ms": wall_duration_ms,
                         "checksum": payload.get("checksum"),
                         "category": payload.get("category", "General"),
                         "error": None
                     }
-                except Exception as e:
-                    pass
+                except (ValueError, TypeError, OverflowError):
+                    continue
 
-        # Fallback if no BENCHMARK_OUTPUT line
         return {
-            "success": True,
+            "success": False,
             "duration_ms": wall_duration_ms,
+            "wall_duration_ms": wall_duration_ms,
             "checksum": None,
-            "category": "General",
-            "error": None
+            "error": "Missing or invalid BENCHMARK_OUTPUT (finite nonnegative duration_ms and checksum required)"
         }
 
     except subprocess.TimeoutExpired:
@@ -238,6 +246,8 @@ def main():
     parser.add_argument("--no-html", action="store_true", help="Skip generating HTML report")
     parser.add_argument("--output-dir", type=str, default=str(RESULTS_DIR), help="Output directory for reports")
     args = parser.parse_args()
+    if args.iterations < 1 or args.warmup < 0:
+        parser.error("--iterations must be positive and --warmup must be nonnegative")
 
     # Handle --sync-upstream action
     if args.sync_upstream:
@@ -371,6 +381,7 @@ def main():
             sys.stdout.flush()
 
             durations = []
+            wall_durations = []
             checksum = None
             last_err = None
 
@@ -378,6 +389,7 @@ def main():
                 res = run_single_benchmark(eng, b_file)
                 if res["success"]:
                     durations.append(res["duration_ms"])
+                    wall_durations.append(res["wall_duration_ms"])
                     checksum = res["checksum"]
                     if res.get("category"):
                         category = res["category"]
@@ -394,6 +406,8 @@ def main():
                     "max": stats["max"],
                     "checksum": checksum,
                     "samples": durations,
+                    "wall_samples": wall_durations,
+                    "wall_stats": calculate_stats(wall_durations),
                     "error": None
                 }
                 print(f"Done: {stats['mean']:6.2f} ms (±{stats['std_dev']:4.2f}) [Checksum: {checksum}]")
@@ -468,21 +482,13 @@ def main():
         b_res = results[b_id]
         ref_checksum = None
 
-        # Find baseline reference engine
-        baseline_mean = 1.0
-        if baseline_id in b_res and b_res[baseline_id]["mean"] > 0:
-            baseline_mean = b_res[baseline_id]["mean"]
-            ref_checksum = b_res[baseline_id]["checksum"]
-        elif "v8_turbofan" in b_res and b_res["v8_turbofan"]["mean"] > 0:
-            baseline_mean = b_res["v8_turbofan"]["mean"]
-            ref_checksum = b_res["v8_turbofan"]["checksum"]
-        else:
-            for cand_eng in active_engines:
-                cand_id = cand_eng["id"]
-                if cand_id in b_res and b_res[cand_id].get("checksum") is not None and b_res[cand_id]["mean"] > 0:
-                    baseline_mean = b_res[cand_id]["mean"]
-                    ref_checksum = b_res[cand_id]["checksum"]
-                    break
+        # Keep the selected baseline even when its timer reports zero.
+        # A failed baseline makes ratios unavailable; never silently substitute one.
+        baseline_data = b_res.get(baseline_id, {})
+        baseline_mean = None
+        if not baseline_data.get("error"):
+            baseline_mean = baseline_data.get("mean")
+            ref_checksum = baseline_data.get("checksum")
 
         for eng in active_engines:
             e_id = eng["id"]
@@ -503,18 +509,18 @@ def main():
             csum_status = "PASS" if is_valid_csum else f"MISMATCH ({csum})"
             data["checksum_status"] = "PASS" if is_valid_csum else "MISMATCH"
 
-            speedup = baseline_mean / mean if mean > 0 else 0.0
-            if not is_valid_csum and e_id != baseline_id:
+            if baseline_mean is None:
+                rel_str = "n/a (baseline unavailable)"
+            elif not is_valid_csum:
                 rel_str = "MISMATCH"
+            elif mean <= 0 or baseline_mean <= 0:
+                rel_str = "n/a (below timer resolution)"
             elif e_id == baseline_id:
                 rel_str = "1.00x (Base)"
-            elif mean <= 0 or baseline_mean <= 0:
-                # A run below timer resolution has no meaningful ratio.
-                rel_str = "n/a (below timer resolution)"
-            elif speedup >= 1.0:
-                rel_str = f"{speedup:.2f}x faster"
             else:
-                rel_str = f"{(1/speedup):.2f}x slower"
+                speedup = baseline_mean / mean
+                rel_str = (f"{speedup:.2f}x faster" if speedup >= 1.0
+                           else f"{(1/speedup):.2f}x slower")
 
             print(header_fmt.format(b_id, eng["name"], e_type, f"{mean:.2f}", f"{median:.2f}", f"±{std_dev:.2f}", rel_str, csum_status))
             summary_md_rows.append(f"| `{b_id}` | {b_meta.get('author', 'Standard')} | {eng['name']} | **{e_type}** | {e_backend} | {mean:.2f} ms | {median:.2f} ms | {rel_str} | `{csum}` ({csum_status}) |")
@@ -525,7 +531,8 @@ def main():
         "config": {
             "iterations": args.iterations,
             "warmup": args.warmup,
-            "baseline": baseline_id
+            "baseline": baseline_id,
+            "timing": "in-script; whole-process wall_samples/wall_stats reported separately; startup not subtracted"
         },
         "engines": active_engines,
         "benchmarks": bench_meta_list,
@@ -544,6 +551,7 @@ def main():
     with open(summary_md_path, "w", encoding="utf-8") as f:
         f.write("# JavaScript Engines Benchmark Summary\n\n")
         f.write(f"Generated on {time.ctime()} with {args.iterations} measurement passes and {args.warmup} warmups.\n\n")
+        f.write("Durations use in-script timers. JSON wall_samples/wall_stats include process startup, parsing, in-script warmup, output and shutdown; startup is not measured separately or subtracted.\n\n")
         f.write(f"| Benchmark | Author / Origin | Target | Type | VM Backend | Mean Duration | Median Duration | vs Baseline ({baseline_label}) | Mathematical Checksum |\n")
         f.write("|:---|:---|:---|:---:|:---|:---:|:---:|:---:|:---:|\n")
         for row in summary_md_rows:
