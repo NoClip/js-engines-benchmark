@@ -19,9 +19,9 @@ class ProtocolTests(unittest.TestCase):
             with patch.object(runner.time, "perf_counter", side_effect=[10, 10.005]):
                 result = runner.run_single_benchmark(
                     {"command": "fake-node", "args": ["--jitless", "{file}"]},
-                    Path("/private/tmp/audit-fixture.js"))
+                    Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"))
         self.assertEqual(launch.call_args.args[0],
-                         ["fake-node", "--jitless", "/private/tmp/audit-fixture.js"])
+                         ["fake-node", "--jitless", "/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"])
         self.assertEqual(launch.call_args.kwargs["timeout"], 30)
         return result
 
@@ -67,7 +67,7 @@ class ProtocolTests(unittest.TestCase):
         with patch.object(runner.subprocess, "run",
                           side_effect=subprocess.TimeoutExpired("fake-node", 30)):
             result = runner.run_single_benchmark(
-                {"command": "fake-node"}, Path("/private/tmp/audit-fixture.js"))
+                {"command": "fake-node"}, Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"))
         self.assertFalse(result["success"])
         self.assertEqual(result["error"], "Timeout after 30s")
 
@@ -89,17 +89,22 @@ class StatisticsTests(unittest.TestCase):
 
 class SummaryTests(unittest.TestCase):
     def run_main(self, target_mean=4, baseline_mean=2, failed_baseline=False,
-                 checksum=42, warmup=0, target_checksum=None):
+                 checksum=42, warmup=0, target_checksum=None, expected=42, iterations=1,
+                 target_checksums=None, target_failure=False):
         engines = [
             {"id": "r8", "name": "R8", "command": "fake-r8", "enabled": True},
             {"id": "v8_turbofan", "name": "Node", "command": "fake-node", "enabled": True},
         ]
+        remaining = iter(target_checksums) if target_checksums is not None else None
         def sample(engine, script):
+            if target_failure and engine["id"] == "r8":
+                return {"success": False, "checksum": None, "error": "target failure"}
             if failed_baseline and engine["id"] == "v8_turbofan":
                 return {"success": False, "error": "fixture failure"}
             value = target_mean if engine["id"] == "r8" else baseline_mean
             return {"success": True, "duration_ms": value, "wall_duration_ms": value + 5,
-                    "checksum": (target_checksum if engine["id"] == "r8" and target_checksum is not None
+                    "checksum": (next(remaining) if engine["id"] == "r8" and remaining is not None
+                                 else target_checksum if engine["id"] == "r8" and target_checksum is not None
                                  else checksum), "error": None}
         files = {}
         def open_output(path, mode="r", **kwargs):
@@ -107,14 +112,16 @@ class SummaryTests(unittest.TestCase):
             stream = io.StringIO()
             files[Path(path).name] = stream
             return contextlib.nullcontext(stream)
-        argv = ["runner.py", "--iterations", "1", "--warmup", str(warmup),
-                "--no-html", "--output-dir", "/private/tmp/audit-output"]
+        argv = ["runner.py", "--iterations", str(iterations), "--warmup", str(warmup),
+                "--no-html", "--output-dir", "/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-output"]
         stdout = io.StringIO()
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.object(sys, "argv", argv))
             stack.enter_context(patch.object(runner, "load_engine_registry", return_value=engines))
+            stack.enter_context(patch.object(runner, "load_expected_checksums",
+                                             return_value={"audit-fixture": expected} if expected is not None else {}))
             stack.enter_context(patch.object(runner, "discover_benchmarks",
-                                             return_value=[Path("/private/tmp/audit-fixture.js")]))
+                                             return_value=[Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js")]))
             stack.enter_context(patch.object(Path, "exists", return_value=False))
             stack.enter_context(patch.object(Path, "mkdir"))
             stack.enter_context(patch("builtins.open", side_effect=open_output))
@@ -144,7 +151,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(data["results"]["audit-fixture"]["r8"]["checksum_status"], "MISMATCH")
 
     def test_zero_baseline_does_not_substitute_target(self):
-        md, data, _ = self.run_main(baseline_mean=0, checksum=0)
+        md, data, _ = self.run_main(baseline_mean=0, checksum=0, expected=0)
         self.assertEqual(md.count("n/a (below timer resolution)"), 2)
         self.assertNotIn("1.00x (Base)", md)
         self.assertEqual(data["results"]["audit-fixture"]["r8"]["checksum_status"], "PASS")
@@ -164,6 +171,30 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(calls, 6)
         self.assertEqual(len(data["results"]["audit-fixture"]["r8"]["samples"]), 1)
 
+    def test_every_iteration_is_validated_and_retained(self):
+        md, data, _ = self.run_main(iterations=2, target_checksums=[99, 42])
+        result = data["results"]["audit-fixture"]["r8"]
+        self.assertEqual(result["checksums"], [99, 42])
+        self.assertEqual(len(result["measurements"]), 2)
+        self.assertEqual(result["checksum_status"], "MISMATCH")
+        self.assertNotIn("x slower", md)
+
+    def test_agreeing_wrong_engines_do_not_pass(self):
+        _, data, _ = self.run_main(checksum=99)
+        self.assertTrue(all(r["checksum_status"] == "MISMATCH"
+                            for r in data["results"]["audit-fixture"].values()))
+
+    def test_missing_expected_is_unverified(self):
+        _, data, _ = self.run_main(expected=None)
+        self.assertEqual(data["results"]["audit-fixture"]["r8"]["checksum_status"], "UNVERIFIED")
+
+    def test_failed_iterations_are_retained(self):
+        _, data, _ = self.run_main(target_failure=True)
+        result = data["results"]["audit-fixture"]["r8"]
+        self.assertEqual(result["checksums"], [None])
+        self.assertEqual(result["failed_iterations"], 1)
+        self.assertEqual(result["checksum_status"], "FAIL")
+
     def test_invalid_iteration_arguments_stop_before_writes(self):
         for args in [["--iterations", "0"], ["--iterations", "-1"], ["--warmup", "-1"]]:
             with self.subTest(args=args), patch.object(sys, "argv", ["runner.py", *args]):
@@ -172,6 +203,25 @@ class SummaryTests(unittest.TestCase):
                         runner.main()
             self.assertEqual(exc.exception.code, 2)
 
+
+
+class ExpectedChecksTests(unittest.TestCase):
+    def test_frozen_answers_do_not_depend_on_baseline(self):
+        self.assertEqual(runner.checksum_status([42, 42], 42, 2), "PASS")
+        self.assertEqual(runner.checksum_status([99, 42], 42, 2), "MISMATCH")
+        self.assertEqual(runner.checksum_status([True], 1, 1), "MISMATCH")
+        self.assertEqual(runner.checksum_status([], 42, 0, failed=True), "FAIL")
+
+    def test_expected_manifest_loads_zero_without_fallback(self):
+        from unittest.mock import mock_open
+        with patch("builtins.open", mock_open(read_data='{"benchmarks":{"zero":{"checksum":0}}}')):
+            self.assertEqual(runner.load_expected_checksums(), {"zero": 0})
+
+    def test_expected_manifest_rejects_nonfinite_values(self):
+        from unittest.mock import mock_open
+        with patch("builtins.open", mock_open(read_data='{"benchmarks":{"bad":{"checksum":NaN}}}')):
+            with self.assertRaises(ValueError):
+                runner.load_expected_checksums()
 
 if __name__ == "__main__":
     unittest.main()

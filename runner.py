@@ -174,7 +174,8 @@ def run_single_benchmark(engine, script_path):
                     duration = payload.get("duration_ms")
                     if (type(duration) not in (int, float)
                             or not math.isfinite(duration) or duration < 0
-                            or payload.get("checksum") is None):
+                            or type(payload.get("checksum")) not in (int, float)
+                            or not math.isfinite(payload["checksum"])):
                         continue
                     return {
                         "success": True,
@@ -192,7 +193,7 @@ def run_single_benchmark(engine, script_path):
             "duration_ms": wall_duration_ms,
             "wall_duration_ms": wall_duration_ms,
             "checksum": None,
-            "error": "Missing or invalid BENCHMARK_OUTPUT (finite nonnegative duration_ms and checksum required)"
+            "error": "Missing or invalid BENCHMARK_OUTPUT (finite nonnegative duration_ms and finite numeric checksum required)"
         }
 
     except subprocess.TimeoutExpired:
@@ -209,6 +210,29 @@ def run_single_benchmark(engine, script_path):
             "duration_ms": 0.0,
             "checksum": None
         }
+
+def load_expected_checksums():
+    """Frozen Node-generated answers, independent of engines in the current run."""
+    path = BENCHMARKS_DIR / "expected.json"
+    with open(path, "r", encoding="utf-8") as f:
+        entries = json.load(f)["benchmarks"]
+    expected = {}
+    for name, entry in entries.items():
+        value = entry["checksum"]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"Invalid expected checksum for {name}")
+        expected[name] = value
+    return expected
+
+def checksum_status(checksums, expected, iterations, failed=False):
+    if failed:
+        return "FAIL"
+    if expected is None:
+        return "UNVERIFIED"
+    if (len(checksums) == iterations
+            and all(type(value) in (int, float) and value == expected for value in checksums)):
+        return "PASS"
+    return "MISMATCH"
 
 def calculate_stats(samples):
     if not samples:
@@ -359,6 +383,7 @@ def main():
         except Exception:
             pass
 
+    expected_checksums = load_expected_checksums()
     bench_meta_list = []
     results = {}
 
@@ -374,8 +399,7 @@ def main():
             sys.stdout.flush()
 
             # Warmup runs
-            for _ in range(args.warmup):
-                run_single_benchmark(eng, b_file)
+            warmup_results = [run_single_benchmark(eng, b_file) for _ in range(args.warmup)]
 
             sys.stdout.write(f"Measuring ({args.iterations})... ")
             sys.stdout.flush()
@@ -383,10 +407,14 @@ def main():
             durations = []
             wall_durations = []
             checksum = None
+            checksums = []
+            measurements = []
             last_err = None
 
             for _ in range(args.iterations):
                 res = run_single_benchmark(eng, b_file)
+                measurements.append(res)
+                checksums.append(res.get("checksum"))
                 if res["success"]:
                     durations.append(res["duration_ms"])
                     wall_durations.append(res["wall_duration_ms"])
@@ -408,7 +436,7 @@ def main():
                     "samples": durations,
                     "wall_samples": wall_durations,
                     "wall_stats": calculate_stats(wall_durations),
-                    "error": None
+                    "error": last_err
                 }
                 print(f"Done: {stats['mean']:6.2f} ms (±{stats['std_dev']:4.2f}) [Checksum: {checksum}]")
             else:
@@ -423,6 +451,16 @@ def main():
                     "error": last_err
                 }
                 print(f"FAILED! ({last_err})")
+
+            data = results[b_id][eng_id]
+            data["checksums"] = checksums
+            data["expected_checksum"] = expected_checksums.get(b_id)
+            data["measurements"] = measurements
+            data["warmup_results"] = warmup_results
+            data["successful_iterations"] = len(durations)
+            data["failed_iterations"] = args.iterations - len(durations)
+            data["checksum_status"] = checksum_status(
+                checksums, data["expected_checksum"], args.iterations, bool(last_err))
 
         source_item = sources_map.get(b_id, {})
         author = source_item.get("author", "Standard Benchmark")
@@ -488,7 +526,7 @@ def main():
         baseline_mean = None
         if not baseline_data.get("error"):
             baseline_mean = baseline_data.get("mean")
-            ref_checksum = baseline_data.get("checksum")
+
 
         for eng in active_engines:
             e_id = eng["id"]
@@ -505,14 +543,15 @@ def main():
             std_dev = data["std_dev"]
             csum = data["checksum"]
 
-            is_valid_csum = (csum == ref_checksum and ref_checksum is not None)
-            csum_status = "PASS" if is_valid_csum else f"MISMATCH ({csum})"
-            data["checksum_status"] = "PASS" if is_valid_csum else "MISMATCH"
+            is_valid_csum = data["checksum_status"] == "PASS"
+            csum_status = data["checksum_status"]
 
             if baseline_mean is None:
                 rel_str = "n/a (baseline unavailable)"
             elif not is_valid_csum:
-                rel_str = "MISMATCH"
+                rel_str = data["checksum_status"]
+            elif baseline_data.get("checksum_status") != "PASS":
+                rel_str = "n/a (baseline invalid)"
             elif mean <= 0 or baseline_mean <= 0:
                 rel_str = "n/a (below timer resolution)"
             elif e_id == baseline_id:
@@ -584,7 +623,11 @@ def main():
         else:
             print(f"[WARN] HTML template not found at {html_template_path}")
 
-    print("\n[SUCCESS] Benchmark run complete!")
+    passed = all(data["checksum_status"] == "PASS"
+                 for b_res in results.values() for data in b_res.values())
+    print("\n[SUCCESS] Benchmark run complete!" if passed
+          else "\n[FAIL] Benchmark run contains failed or unverified checksums.")
+    return 0 if passed else 1
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
