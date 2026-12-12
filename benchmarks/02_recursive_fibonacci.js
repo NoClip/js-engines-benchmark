@@ -8,7 +8,8 @@
 // Tests call stack allocation, function frame prologue/epilogue, and recursion throughput.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 function fib(n) {
     if (n <= 1) return n;
@@ -27,5 +28,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "02_recursive_fibonacci",
     category: "Call Stack & Recursion",
     duration_ms: duration,
+    clock: clock,
     checksum: result
 }));

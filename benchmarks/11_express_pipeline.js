@@ -8,7 +8,8 @@
 // Tests HTTP header parsing, query extraction, middleware closure chaining, route dispatch, and response formatting.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var REQUESTS = 5000;
 var MOD = 100000007;
@@ -123,5 +124,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "11_express_pipeline",
     category: "HTTP & Routing",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));

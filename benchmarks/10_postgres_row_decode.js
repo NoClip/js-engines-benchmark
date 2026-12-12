@@ -8,7 +8,8 @@
 // Tests binary wire protocol parsing: DataView big-endian integer decoding, column tuple extraction, and record projection.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var ROWS_PER_QUERY = 100;
 var QUERIES = 2000;
@@ -87,5 +88,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "10_postgres_row_decode",
     category: "Database & Protocol",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));

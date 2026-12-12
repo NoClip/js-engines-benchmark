@@ -8,7 +8,8 @@
 // Tests RFC 6455 frame masking/unmasking (4-byte XOR over Uint8Array) and multi-client broadcast dispatch.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var CLIENT_COUNT = 32;
 var BROADCASTS = 1500;
@@ -73,5 +74,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "09_websocket_broadcast",
     category: "WebSockets & I/O",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));

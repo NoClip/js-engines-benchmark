@@ -31,6 +31,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(result["duration_ms"], 2)
         self.assertAlmostEqual(result["wall_duration_ms"], 5)
         self.assertEqual(result["checksum"], 42)
+        self.assertEqual(result["clock"], "unknown")
+
+    def test_timer_metadata_is_retained(self):
+        for clock in ["performance.now", "Date.now"]:
+            with self.subTest(clock=clock):
+                result = self.run_output(runner.PREFIX + json.dumps(
+                    {"duration_ms": 2, "checksum": 42, "clock": clock}))
+                self.assertEqual(result["clock"], clock)
 
     def test_zero_duration_and_zero_checksum_are_valid(self):
         result = self.run_output('BENCHMARK_OUTPUT:{"duration_ms":0,"checksum":0}')
@@ -103,6 +111,7 @@ class SummaryTests(unittest.TestCase):
                 return {"success": False, "error": "fixture failure"}
             value = target_mean if engine["id"] == "r8" else baseline_mean
             return {"success": True, "duration_ms": value, "wall_duration_ms": value + 5,
+                    "clock": "Date.now",
                     "checksum": (next(remaining) if engine["id"] == "r8" and remaining is not None
                                  else target_checksum if engine["id"] == "r8" and target_checksum is not None
                                  else checksum), "error": None}
@@ -139,6 +148,9 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["samples"], [4])
         self.assertEqual(result["wall_samples"], [9])
         self.assertEqual(result["wall_stats"]["mean"], 9)
+        self.assertEqual(result["clock"], "Date.now")
+        self.assertEqual(result["clocks"], ["Date.now"])
+        self.assertEqual(data["engines"][0]["clocks"], ["Date.now"])
         self.assertEqual(calls, 2)
 
     def test_faster_ratio(self):

@@ -182,6 +182,7 @@ def run_single_benchmark(engine, script_path):
                         "duration_ms": float(duration),
                         "wall_duration_ms": wall_duration_ms,
                         "checksum": payload.get("checksum"),
+                        "clock": payload.get("clock", "unknown"),
                         "category": payload.get("category", "General"),
                         "error": None
                     }
@@ -453,6 +454,10 @@ def main():
                 print(f"FAILED! ({last_err})")
 
             data = results[b_id][eng_id]
+            clocks = sorted({res.get("clock", "unknown") for res in measurements if res["success"]})
+            data["clocks"] = clocks
+            data["clock"] = clocks[0] if len(clocks) == 1 else ("mixed" if clocks else "unknown")
+            eng["clocks"] = sorted(set(eng.get("clocks", [])) | set(clocks))
             data["checksums"] = checksums
             data["expected_checksum"] = expected_checksums.get(b_id)
             data["measurements"] = measurements

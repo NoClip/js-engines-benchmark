@@ -8,7 +8,8 @@
 // Tests bitwise manipulation, integer multiplication, and hashing avalanche effect.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var ITERATIONS = 500000;
 var MOD = 100000007;
@@ -43,5 +44,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "07_crypto_hash",
     category: "Cryptography & Bitwise",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));

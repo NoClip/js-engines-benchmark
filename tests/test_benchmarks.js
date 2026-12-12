@@ -100,4 +100,22 @@ shapes.shapeObjects.forEach((obj, i) => {
     assert.equal(obj.z, i ^ 7);
     assert.equal("y" in obj, false);
 });
-console.log("Benchmark content, SemVer and escaping shape transition checks passed");
+for (const name of fs.readdirSync(path.join(__dirname, "../benchmarks")).filter(
+        name => /^\\d\\d_/.test(name) && !/^12_test/.test(name) && name.endsWith(".js"))) {
+    const source = fs.readFileSync(path.join(__dirname, "../benchmarks", name), "utf8");
+    for (const hasPerformance of [true, false]) {
+        let payload;
+        const context = vm.createContext({
+            console: { log: text => payload = JSON.parse(text.split("BENCHMARK_OUTPUT:")[1]) },
+            performance: hasPerformance ? { now: () => 123.25 } : undefined,
+        });
+        vm.runInContext(source.split("// In-engine warmup")[0], context);
+        assert.equal(context.clock, hasPerformance ? "performance.now" : "Date.now");
+        // Exercise each script's actual output serialization without its full workload.
+        const output = source.slice(source.indexOf('log("BENCHMARK_OUTPUT:'));
+        vm.runInContext("var duration = 0, checksum = 1, sum = 1, total = 1, result = 1, primeSum = 1;\\n"
+            .replace("\\\\n", "\\n") + output, context);
+        assert.equal(payload.clock, context.clock);
+    }
+}
+console.log("Benchmark content, SemVer, shape transition and clock checks passed");
