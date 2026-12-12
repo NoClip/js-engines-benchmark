@@ -131,16 +131,47 @@ def discover_benchmarks(filter_names=None):
         print(f"[ERROR] Benchmarks directory not found: {BENCHMARKS_DIR}")
         sys.exit(1)
 
-    benchmarks = sorted(list(BENCHMARKS_DIR.glob("*.js")))
+    benchmarks = sorted(b for b in BENCHMARKS_DIR.glob("*.js") if b.name != "empty.js")
     if filter_names:
         filter_set = set(filter_names)
         benchmarks = [b for b in benchmarks if b.stem in filter_set or b.name in filter_set]
 
     return benchmarks
 
+def engine_command(engine, script_path):
+    template = [engine["command"]] + engine.get("args", ["{file}"])
+    return [str(script_path.resolve()) if arg == "{file}" else arg for arg in template]
+
+def measure_startup(engine, iterations, warmup):
+    """Empty-script whole-process wall time, including shutdown and parent overhead."""
+    command = engine_command(engine, BENCHMARKS_DIR / "empty.js")
+
+    def once():
+        start = time.perf_counter()
+        error = None
+        try:
+            proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True, timeout=30, cwd=str(BASE_DIR))
+            if proc.returncode != 0:
+                error = proc.stderr.strip() or f"Exited with code {proc.returncode}"
+        except subprocess.TimeoutExpired:
+            error = "Timeout after 30s"
+        except Exception as exc:
+            error = str(exc)
+        return {"wall_duration_ms": (time.perf_counter() - start) * 1000,
+                "success": error is None, "error": error}
+
+    warmups = [once() for _ in range(warmup)]
+    measurements = [once() for _ in range(iterations)]
+    samples = [result["wall_duration_ms"] for result in measurements if result["success"]]
+    errors = [result["error"] for result in measurements if not result["success"]]
+    return {"samples": samples, "stats": calculate_stats(samples),
+            "measurements": measurements, "warmup_results": warmups,
+            "successful_iterations": len(samples), "failed_iterations": len(errors),
+            "error": "; ".join(errors) if errors else None}
+
 def run_single_benchmark(engine, script_path):
-    cmd_template = [engine["command"]] + engine.get("args", ["{file}"])
-    resolved_cmd = [str(script_path.resolve()) if arg == "{file}" else arg for arg in cmd_template]
+    resolved_cmd = engine_command(engine, script_path)
 
     start_wall = time.perf_counter()
     try:
@@ -372,6 +403,16 @@ def main():
     for b in benchmark_files:
         print(f"    * {b.stem}")
 
+    print_header("Empty-script whole-process wall time (never subtracted)")
+    startup_results = {}
+    for eng in active_engines:
+        startup = measure_startup(eng, args.iterations, args.warmup)
+        startup_results[eng["id"]] = startup
+        stats = startup["stats"]
+        label = (f"{stats['mean']:.2f} ms (±{stats['std_dev']:.2f})"
+                 if not startup["error"] else f"ERR: {startup['error']}")
+        print(f"  {eng['name']}: {label}")
+
     # 3. Execution Phase
     sources_manifest_path = BENCHMARKS_DIR / "sources.json"
     sources_map = {}
@@ -579,6 +620,7 @@ def main():
             "timing": "in-script; whole-process wall_samples/wall_stats reported separately; startup not subtracted"
         },
         "engines": active_engines,
+        "startup": startup_results,
         "benchmarks": bench_meta_list,
         "results": results
     }
@@ -595,7 +637,18 @@ def main():
     with open(summary_md_path, "w", encoding="utf-8") as f:
         f.write("# JavaScript Engines Benchmark Summary\n\n")
         f.write(f"Generated on {time.ctime()} with {args.iterations} measurement passes and {args.warmup} warmups.\n\n")
-        f.write("Durations use in-script timers. JSON wall_samples/wall_stats include process startup, parsing, in-script warmup, output and shutdown; startup is not measured separately or subtracted.\n\n")
+        f.write("Durations use in-script timers. JSON wall_samples/wall_stats include process startup, parsing, in-script warmup, output and shutdown; empty-script startup/exit wall time is measured separately below and never subtracted.\n\n")
+        f.write("## Empty-script whole-process wall time\n\n")
+        f.write("Includes launch, empty-file evaluation, shutdown and parent overhead. Same engine flags; separate fresh-process warmups and samples.\n\n")
+        f.write("| Engine | Mean (ms) | Median (ms) | Stddev (ms) | Successful / requested |\n")
+        f.write("|:---|---:|---:|---:|:---:|\n")
+        for eng in active_engines:
+            startup = startup_results[eng["id"]]
+            stats = startup["stats"]
+            values = ("ERR | ERR | ERR" if startup["error"]
+                      else f"{stats['mean']:.2f} | {stats['median']:.2f} | {stats['std_dev']:.2f}")
+            f.write(f"| {eng['name']} | {values} | {startup['successful_iterations']} / {args.iterations} |\n")
+        f.write("\n## In-script workloads\n\n")
         f.write(f"| Benchmark | Author / Origin | Target | Type | VM Backend | Mean Duration | Median Duration | vs Baseline ({baseline_label}) | Mathematical Checksum |\n")
         f.write("|:---|:---|:---|:---:|:---|:---:|:---:|:---:|:---:|\n")
         for row in summary_md_rows:

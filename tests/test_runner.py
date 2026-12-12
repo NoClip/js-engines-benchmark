@@ -126,6 +126,9 @@ class SummaryTests(unittest.TestCase):
         stdout = io.StringIO()
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.object(sys, "argv", argv))
+            stack.enter_context(patch.object(runner, "measure_startup", return_value={
+                "samples": [5], "stats": runner.calculate_stats([5]), "error": None,
+                "successful_iterations": 1, "failed_iterations": 0}))
             stack.enter_context(patch.object(runner, "load_engine_registry", return_value=engines))
             stack.enter_context(patch.object(runner, "load_expected_checksums",
                                              return_value={"audit-fixture": expected} if expected is not None else {}))
@@ -152,6 +155,8 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["clocks"], ["Date.now"])
         self.assertEqual(data["engines"][0]["clocks"], ["Date.now"])
         self.assertEqual(calls, 2)
+        self.assertEqual(data["startup"]["r8"]["samples"], [5])
+        self.assertIn("## Empty-script whole-process wall time", md)
 
     def test_faster_ratio(self):
         self.assertIn("2.00x faster", self.run_main(target_mean=1)[0])
@@ -234,6 +239,43 @@ class ExpectedChecksTests(unittest.TestCase):
         with patch("builtins.open", mock_open(read_data='{"benchmarks":{"bad":{"checksum":NaN}}}')):
             with self.assertRaises(ValueError):
                 runner.load_expected_checksums()
+
+
+class StartupTests(unittest.TestCase):
+    def test_separate_samples_use_identical_flags_and_no_checksum_protocol(self):
+        proc = subprocess.CompletedProcess([], 0, "", "")
+        with patch.object(runner.subprocess, "run", return_value=proc) as launch:
+            with patch.object(runner.time, "perf_counter",
+                              side_effect=[0, .005, 1, 1.007, 2, 2.009]):
+                result = runner.measure_startup(
+                    {"command": "fake-node", "args": ["--jitless", "{file}"]}, 2, 1)
+        self.assertEqual(launch.call_count, 3)
+        self.assertEqual(launch.call_args.args[0],
+                         ["fake-node", "--jitless", str((runner.BENCHMARKS_DIR / "empty.js").resolve())])
+        self.assertEqual(len(result["warmup_results"]), 1)
+        self.assertEqual(len(result["samples"]), 2)
+        self.assertAlmostEqual(result["stats"]["mean"], 8)
+        self.assertIsNone(result["error"])
+
+    def test_failed_startup_is_not_a_zero_time_success(self):
+        with patch.object(runner.subprocess, "run",
+                          return_value=subprocess.CompletedProcess([], 1, "", "startup failure")):
+            result = runner.measure_startup({"command": "fake-node"}, 1, 0)
+        self.assertEqual(result["samples"], [])
+        self.assertEqual(result["failed_iterations"], 1)
+        self.assertEqual(result["error"], "startup failure")
+
+    def test_timeout_is_retained(self):
+        with patch.object(runner.subprocess, "run",
+                          side_effect=subprocess.TimeoutExpired("fake-node", 30)):
+            result = runner.measure_startup({"command": "fake-node"}, 1, 0)
+        self.assertEqual(result["error"], "Timeout after 30s")
+
+    def test_empty_fixture_is_not_discovered_as_a_benchmark(self):
+        with patch.object(Path, "exists", return_value=True):
+            with patch.object(Path, "glob",
+                              return_value=[Path("empty.js"), Path("01_arithmetic_loop.js")]):
+                self.assertEqual(runner.discover_benchmarks(), [Path("01_arithmetic_loop.js")])
 
 if __name__ == "__main__":
     unittest.main()
