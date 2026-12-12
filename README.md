@@ -6,9 +6,9 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)]()
 [![Made With AI](https://img.shields.io/badge/Made%20With-AI-blueviolet.svg)](#)
 
-An automated, high-precision performance benchmarking and mathematical checksum validation suite for JavaScript and WebAssembly runtimes.
+A JavaScript kernel benchmark suite with frozen expected checksums, per-process measurements and separate startup reporting.
 
-Built to compare **R8 (Rust V8)**, **Google V8 (TurboFan Full JIT & Jitless)**, **Bun (JavaScriptCore)**, **Deno**, **QuickJS**, **SpiderMonkey**, and custom JavaScript engines with **zero code modifications**.
+Built to compare **R8 (Rust V8)**, **Node's default V8 JIT and V8 jitless**, **Bun (JavaScriptCore)**, **Deno**, **QuickJS**, **SpiderMonkey**, and custom JavaScript engines with **zero code modifications**.
 
 ---
 
@@ -141,14 +141,22 @@ python runner.py --benchmarks 01_arithmetic_loop 08_prime_sieve
 ```
 
 ### 7. Custom Warmup & Measurement Iterations
-Customize the statistical rigor using `--warmup` and `--iterations`:
+Set the number of fresh-process conditioning runs and measured processes using `--warmup` and `--iterations`:
 ```bash
 # Quick test (0 warmups, 1 measurement run)
 python runner.py --warmup 0 --iterations 1
 
-# High-precision statistical run (5 warmups, 20 measurement runs)
+# More samples (5 fresh-process conditioning runs, 20 measurements)
 python runner.py --warmup 5 --iterations 20
 ```
+
+Outer warmups and measured iterations each launch a fresh process. Outer warmups can condition filesystem/OS caches; they do not preserve JIT state. Each script also makes its own small untimed in-process warmup call, which does not guarantee steady-state JIT tiering.
+
+Reported workload times come from the script's `performance.now` or `Date.now` clock, after its inner warmup. Parsing/startup, logging and shutdown are outside that interval. JSON keeps whole-process `wall_samples`/`wall_stats` separately and records the clock per result/engine. A separate empty-script section measures launch, empty-file evaluation and shutdown using the same flags, warmup count and measurement count. Startup is never subtracted.
+
+Mean/median and sample standard deviation describe successful timing samples; every measurement outcome and checksum is retained. PASS requires every requested measured iteration to succeed and match the frozen value in [benchmarks/expected.json](benchmarks/expected.json), including the baseline engine. Failures, missing expected values and mismatches produce a nonzero runner exit status. Warmup outcomes are retained separately and are not part of measured PASS. Expected values were generated once with installed Node and stored independently of engines in later comparisons; they are regression answers, not independent proofs of algorithm correctness.
+
+Ratios require verified target and baseline results with positive finite means; zero/missing/invalid data has no ratio. CLI, Markdown and HTML use the same exported comparisons, including when the HTML baseline changes. A few-ms result still needs caution, especially with Date.now's integer milliseconds. Default Node (`v8_turbofan`) does not force the TurboFan tier; `v8_jitless` explicitly passes `--jitless`.
 
 ### 8. Headless / CI Mode & Custom Output Directory
 For automated testing in CI/CD pipelines:
@@ -160,14 +168,14 @@ python runner.py --no-html --output-dir ./ci-artifacts
 ### 9. Viewing Reports & Outputs
 After running the benchmark suite, the tool generates multiple report formats:
 
-1. **Terminal Summary Table**: Real-time mean execution time, target type (Engine vs Runtime), VM backend, standard deviation ($\pm\sigma$), speedup vs baseline, and checksum parity status (`PASS` / `FAIL`).
-2. **Interactive HTML5 Dashboard (`report.html`)**:
+1. **Terminal Summary Table**: Real-time mean execution time, target type (Engine vs Runtime), VM backend, standard deviation ($\pm\sigma$), speedup vs baseline, and expected-checksum validation status.
+2. **Interactive HTML5 Dashboard (`results/report.html`, or your output directory)**:
    - Open in your browser:
-     - **Windows**: `start report.html`
-     - **macOS**: `open report.html`
-     - **Linux**: `xdg-open report.html`
+     - **Windows**: `start results/report.html`
+     - **macOS**: `open results/report.html`
+     - **Linux**: `xdg-open results/report.html`
    - Features dynamic Bar Charts, Speedup Multipliers, Engine vs. Runtime Badges, and Category Breakdowns powered by Chart.js.
-3. **Machine-Readable JSON (`results/latest.json`)**: Full execution metadata, engine type, engine backend, raw timing samples, median, min, max, stddev, and checksums for automated analysis.
+3. **Machine-Readable JSON (`results/latest.json`)**: Full execution metadata, engine type, engine backend, raw timing samples, median, min, max, stddev, every checksum/outcome, expected answers, per-engine clocks, startup samples and validated comparisons for automated analysis.
 4. **Markdown Table (`results/summary.md`)**: GitHub-flavored markdown table with target type badges ready for copy-pasting into pull requests or READMEs.
 
 ### 10. Complete CLI Reference Table
@@ -182,7 +190,7 @@ After running the benchmark suite, the tool generates multiple report formats:
 | Filter Engines | `--engines` | `str...` | *All detected* | Space-separated engine IDs to benchmark (`r8`, `v8_turbofan`, `v8_jitless`, `bun`, `deno`, `quickjs`). |
 | Filter Benchmarks | `--benchmarks` | `str...` | *All (01-12)* | Space-separated benchmark names (e.g. `01_arithmetic_loop 02_recursive_fibonacci`). |
 | Measurement Iterations | `--iterations` | `int` | `5` | Number of timed measurement runs per benchmark per engine. |
-| Warmup Passes | `--warmup` | `int` | `2` | Number of untimed warmup passes executed before measurement to prime JIT compilation and caches. |
+| Warmup Passes | `--warmup` | `int` | `2` | Fresh-process conditioning runs before measurements; may prime OS caches but do not retain JIT state. |
 | Baseline Engine | `--baseline` | `str` | `v8_turbofan` | Baseline engine ID for relative speedup calculations (e.g. `bun`, `r8`, `v8_turbofan`). |
 | Skip HTML Generation | `--no-html` | `flag` | `False` | Disables rendering the interactive `report.html` dashboard. |
 | Output Directory | `--output-dir` | `str` | `results` | Path to directory where JSON, Markdown, and HTML reports are written. |
@@ -316,39 +324,26 @@ Once installed, standalone engine binaries (`v8`, `jsc`, `sm`, `qjs`) can be ben
 <a id="included-benchmarks--latest-results"></a>
 ## 📊 Included Benchmarks & Latest Results
 
-| ID | Benchmark Name | Category | Author / Origin | Workload Description |
-|:---|:---|:---|:---|:---|
-| **01** | `01_arithmetic_loop` | Compute & JIT | Google V8 / SunSpider | 1,000,000 iterations of bitwise XOR, multiplications, and modulo arithmetic. |
-| **02** | `02_recursive_fibonacci` | Call Stack & Recursion | Computer Language Benchmarks Game (CLBG) | Deep call stack stress test via recursive `fib(28)` calculating 317,811. |
-| **03** | `03_object_shape_transitions` | Objects & Shapes | Google V8 Team (Lars Bak et al.) | 30,000 object allocations, Hidden Class (Map) property transitions, and Inline Cache (IC) lookups. |
-| **04** | `04_typedarray_throughput` | Memory & TypedArrays | Khronos Group & Google V8 Team | 50,000 Int32Array contiguous buffer allocations, indexed writes, and reduction passes. |
-| **05** | `05_array_dynamic_ops` | Arrays & Collections | Mozilla Kraken & Google Octane | 50,000 dynamic array push operations, buffer reallocations, and element traversals. |
-| **06** | `06_string_slicing_concat` | Strings & Slicing | Apple WebKit SunSpider Team | 10,000 iterations of substring extractions, string concatenation, and buffer truncations. |
-| **07** | `07_crypto_hash` | Cryptography & Bitwise | Fowler–Noll–Vo (FNV-1a) | 100,000 iterations of 32-bit FNV-1a cryptographic hashing and bitwise permutations. |
-| **08** | `08_prime_sieve` | Algorithms & Memory | Eratosthenes of Cyrene / CLBG | Sieve of Eratosthenes calculating primes up to 150,000 using Uint8Array memory buffers. |
-| **09** | `09_websocket_broadcast` | WebSockets & I/O | Jarred Sumner & Oven Team (Bun) | RFC 6455 4-byte rotating XOR frame masking/unmasking and 32-client broadcast distribution loop (adapted from Bun's `bench/websocket-server`). |
-| **10** | `10_postgres_row_decode` | Database & Protocol | Jarred Sumner & Oven Team (Bun) | PostgreSQL Frontend/Backend Protocol 3.0 binary row tuple parsing and DataView big-endian decoding (adapted from Bun's `bench/postgres`). |
-| **11** | `11_express_pipeline` | HTTP & Routing | Jarred Sumner & Oven Team (Bun) | HTTP/1.1 request line and header tokenization, query extraction, middleware closure chaining, and response formatting (adapted from Bun's `bench/express`). |
-| **12** | `12_package_resolver` | Graphs & Resolution | Jarred Sumner & Oven Team (Bun) | DAG dependency graph building, SemVer range matching, deduplication, and topological sort (adapted from Bun's `bench/install`). |
+These are local, self-contained synthetic kernels inspired by the credited projects. They are not the upstream benchmark suites. The 09–12 names describe the simulation's theme; no networking, database server, Express library, package download or filesystem resolution is exercised.
 
-### Latest Head-to-Head Benchmark Results (R8 vs Google V8 vs Bun)
-> Verified across 3 measurement passes and 2 warmup runs with 100% bit-for-bit mathematical checksum parity.
+| ID | Benchmark | What is measured in the timed call |
+|:---|:---|:---|
+| 01 | `01_arithmetic_loop` | 5,000,000 XOR/multiply/modulo accumulator iterations. |
+| 02 | `02_recursive_fibonacci` | Naive recursive fib(29), returning 514229. |
+| 03 | `03_object_shape_transitions` | Allocate 500,000 globally retained objects, add sum, delete y, add z, then consume properties and deletion state. |
+| 04 | `04_typedarray_throughput` | Allocate one 1,000,000-element Int32Array, fill and reduce every entry. |
+| 05 | `05_array_dynamic_ops` | Push 500,000 numbers into one dynamic array and reduce all elements. |
+| 06 | `06_string_slicing_concat` | 200,000 substring/concatenation iterations with truncation; rolling hash consumes discarded and final characters. |
+| 07 | `07_crypto_hash` | 500,000 custom six-round integer/bitwise hash calls. Despite the filename, this is neither cryptography nor standard FNV-1a. |
+| 08 | `08_prime_sieve` | Uint8Array sieve through 1,000,000; sum every surviving prime modulo MOD. |
+| 09 | `09_websocket_broadcast` | 1,500 synthetic unmask/broadcast loops, 32 in-memory client arrays, all 128 payload bytes consumed per client; integer rolling hash. |
+| 10 | `10_postgres_row_decode` | Build one 100-row synthetic buffer and decode four fixed-offset fields for 2,000 repeated queries (200,000 row visits). Protocol metadata is not validated. |
+| 11 | `11_express_pipeline` | 5,000 parses of a fixed HTTP request, header/auth handling and route-like branching; serialize and hash response headers and full body. |
+| 12 | `12_package_resolver` | 600 traversals of a fixed 17-package in-memory graph, latest-version selection by SemVer 2.0.0 precedence, DFS ordering, and complete name/version hashing. No version-range solving. |
 
-| Benchmark | Workload | R8 (Rust V8) | Google V8 (TurboFan) | Bun (JSC) | R8 vs Google V8 | Mathematical Checksum | Status |
-|:---|:---|:---:|:---:|:---:|:---:|:---:|:---:|
-| `01_arithmetic_loop` | Compute & JIT | **4.54 ms** | 6.25 ms | 8.15 ms | **1.38x faster** | `98930007` | **PASS (100% Parity) ✓** |
-| `02_recursive_fibonacci` | Recursion | **1.50 ms** | 4.86 ms | 6.90 ms | **3.23x faster** | `317811` | **PASS (100% Parity) ✓** |
-| `03_object_shape_transitions` | Hidden Classes | **1.00 ms** | 2.16 ms | 3.75 ms | **2.16x faster** | `49954909` | **PASS (100% Parity) ✓** |
-| `04_typedarray_throughput` | TypedArrays | **1.23 ms** | 2.05 ms | 3.59 ms | **1.67x faster** | `69504127` | **PASS (100% Parity) ✓** |
-| `05_array_dynamic_ops` | Dynamic Arrays | **1.00 ms** | 2.92 ms | 4.55 ms | **2.92x faster** | `91342198` | **PASS (100% Parity) ✓** |
-| `06_string_slicing_concat` | Strings & Slicing | **1.00 ms** | 2.55 ms | 4.05 ms | **2.55x faster** | `327380` | **PASS (100% Parity) ✓** |
-| `07_crypto_hash` | Cryptography & Bitwise | **3.82 ms** | 6.06 ms | 11.41 ms | **1.58x faster** | `62024169` | **PASS (100% Parity) ✓** |
-| `08_prime_sieve` | Algorithms & Memory | **1.00 ms** | 7.77 ms | 6.94 ms | **7.77x faster** | `86017384` | **PASS (100% Parity) ✓** |
-| `09_websocket_broadcast` | WebSockets & I/O | **1.34 ms** | 3.23 ms | 5.97 ms | **2.41x faster** | `32663040` | **PASS (100% Parity) ✓** |
-| `10_postgres_row_decode` | Database & Protocol | **1.00 ms** | 1.44 ms | 4.48 ms | **1.44x faster** | `54979172` | **PASS (100% Parity) ✓** |
-| `11_express_pipeline` | HTTP & Routing | **1.00 ms** | 11.13 ms | 12.24 ms | **11.13x faster** | `15994260` | **PASS (100% Parity) ✓** |
-| `12_package_resolver` | Graphs & Resolution | **1.00 ms** | 7.40 ms | 7.96 ms | **7.40x faster** | `6465229` | **PASS (100% Parity) ✓** |
-| **Total Suite Time** | **All 12 Benchmarks** | **19.43 ms** | **59.82 ms** | **79.99 ms** | **3.08x faster overall** | **100% Bit-for-Bit Parity** | **12 / 12 PASS (100%)** 🏆 |
+### Results and validation
+
+[docs/ACCURACY_AUDIT.md](docs/ACCURACY_AUDIT.md) records the audit, fixed items and validation evidence. Generate local JSON, Markdown and HTML reports for the exact binaries under comparison. The previous example timings/checksums described different workloads and have been removed; they should not be used to rank the updated suite. Changed checksums and added observable work mean old and new timings are not directly comparable.
 
 ---
 
@@ -360,9 +355,9 @@ We gratefully acknowledge and credit the original authors, projects, and maintai
 ### 1. Bun Benchmark Suite (Workloads 09 – 12)
 Special thanks and full credit to **Jarred Sumner** ([@Jarred-Sumner](https://github.com/Jarred-Sumner)) and the **Oven team** ([oven-sh](https://github.com/oven-sh)) for designing the outstanding real-world server workloads in the official [Bun Benchmark Suite](https://github.com/oven-sh/bun/tree/main/bench):
 - **`09_websocket_broadcast`**: Adapted from Bun's WebSocket broadcast benchmark (`bench/websocket-server`), simulating RFC 6455 4-byte rotating XOR frame masking and multi-client dispatch.
-- **`10_postgres_row_decode`**: Adapted from Bun's PostgreSQL benchmark (`bench/postgres`), simulating Frontend/Backend Protocol 3.0 binary row tuple parsing and DataView big-endian integer decoding.
-- **`11_express_pipeline`**: Adapted from Bun's Express benchmark (`bench/express`), simulating full HTTP header parsing, query extraction, middleware closure chaining, route dispatch, and HTTP response formatting.
-- **`12_package_resolver`**: Adapted from Bun's package manager install benchmark (`bench/install`), simulating DAG package dependency graph building, SemVer range matching, deduplication, and topological sort.
+- **`10_postgres_row_decode`**: Adapted from Bun's PostgreSQL benchmark (`bench/postgres`), simulating fixed-offset DataView big-endian field decoding from a synthetic row buffer.
+- **`11_express_pipeline`**: Adapted from Bun's Express benchmark (`bench/express`), simulating fixed-string request parsing, auth/route-like branching, response serialization and hashing.
+- **`12_package_resolver`**: Adapted from Bun's package manager install benchmark (`bench/install`), simulating fixed dependency-graph traversal, latest-version selection by semantic version precedence and topological sorting; no range solver.
 
 *Bun is licensed under the MIT License. Copyright (c) Oven Authors and Jarred Sumner.*
 
@@ -374,7 +369,7 @@ Credit to the **Google V8 Team** (Lars Bak, Kasper Lund, and V8 maintainers) for
 
 ### 3. The Computer Language Benchmarks Game & Classic Algorithms (Workloads 02, 08)
 Credit to **The Computer Language Benchmarks Game (CLBG)** team and algorithmic pioneers:
-- **`02_recursive_fibonacci`**: The canonical recursive function call and execution frame stack benchmark (`fib(28)`).
+- **`02_recursive_fibonacci`**: The canonical recursive function call and execution frame stack benchmark (`fib(29)`).
 - **`08_prime_sieve`**: Classic Sieve of Eratosthenes memory-intensive prime sieve adapted to TypedArrays.
 
 ### 4. Apple WebKit & Mozilla Teams (Workloads 05, 06)
@@ -383,12 +378,12 @@ Credit to the **Apple WebKit** and **Mozilla JavaScript** teams for pioneering b
 - **`06_string_slicing_concat`**: String rope concatenation, slicing, and flattening adapted from the WebKit SunSpider Benchmark Suite.
 
 ### 5. Fowler–Noll–Vo Hashing Algorithm (Workload 07)
-- **`07_crypto_hash`**: Created by **Glenn Fowler**, **Landon Curt Noll**, and **Kiem-Phong Vo** (FNV-1a 32-bit), testing avalanche effect and bitwise non-cryptographic dispersion throughput.
+- **`07_crypto_hash`**: A local custom arithmetic/bitwise kernel inspired by non-cryptographic hashing. Its implementation is not FNV-1a; the FNV attribution supplies historical context, not algorithm equivalence.
 
 ---
 
 ### How We Adapted Upstream Benchmarks
-Original upstream benchmarks often require live external servers, network sockets, `bun install`, or external HTTP stress testers (`oha`, `bombardier`). We ported every scenario into a **100% self-contained, dependency-free ECMAScript workload with deterministic mathematical checksum validation**. This allows any JavaScript engine (Google V8, Bun, Deno, R8, QuickJS, SpiderMonkey, Hermes) to execute the exact same algorithmic logic in isolation, enabling fair, reproducible, and bit-for-bit verifiable comparisons.
+Original upstream benchmarks often require live external servers, network sockets, `bun install`, or external HTTP stress testers (`oha`, `bombardier`). The scripts here are **self-contained, dependency-free synthetic ECMAScript workloads**. Engines execute identical sources and inputs. Frozen expected answers detect output differences; they do not make synthetic workloads equivalent to the original applications or establish reproducibility across machines and runs.
 
 ---
 
@@ -402,7 +397,8 @@ Each script must output a single line prefixed with `BENCHMARK_OUTPUT:` containi
 ```javascript
 // Cross-engine console/print and high-resolution timer
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var start = now();
 
@@ -413,18 +409,19 @@ for (var i = 0; i < 500000; i++) {
 }
 
 var end = now();
-var duration = Math.max(1, end - start);
+var duration = end - start; // Keep zero; do not invent a minimum duration.
 
 // Print standardized JSON output
 log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "09_my_custom_workload",
     category: "Compute & JIT",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));
 ```
 
-The runner will automatically discover the file on its next execution!
+The runner discovers the file on its next execution. Before expecting PASS, run it once with the installed Node, review the answer (and small independent correctness tests where practical), and add its frozen checksum and source SHA-256 under the benchmark stem in `benchmarks/expected.json`. The runner never replaces expected answers from the current baseline. An unlisted benchmark remains UNVERIFIED. Workload changes require an explicit expected-value update; preserve the Node version in the manifest provenance. `empty.js` is only a startup fixture and is excluded from benchmark discovery.
 
 ---
 
