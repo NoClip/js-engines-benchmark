@@ -88,4 +88,16 @@ assert.notEqual(resolver.hashPackageOrder(["aaaa"], { aaaa: "1.2.3" }, resolver.
 const resolvedChecksum = resolver.runPackageResolver(2, resolver.MOD);
 resolver.REGISTRY.react["18.3.2"] = [];
 assert.notEqual(resolver.runPackageResolver(2, resolver.MOD), resolvedChecksum);
-console.log("Benchmark content and SemVer checks passed");
+const shapes = load("03_object_shape_transitions");
+assert.equal(shapes.ITERATIONS, 500000);
+let shapeExpected = 0;
+for (let i = 0; i < 24; i++) shapeExpected = (shapeExpected + i + 3 * i + (i ^ 7) + 1) % shapes.MOD;
+assert.equal(shapes.runObjectShapes(24, shapes.MOD), shapeExpected);
+assert.equal(shapes.shapeObjects.length, 24);
+shapes.shapeObjects.forEach((obj, i) => {
+    assert.equal(obj.x, i);
+    assert.equal(obj.sum, 3 * i);
+    assert.equal(obj.z, i ^ 7);
+    assert.equal("y" in obj, false);
+});
+console.log("Benchmark content, SemVer and escaping shape transition checks passed");

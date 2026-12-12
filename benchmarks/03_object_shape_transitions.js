@@ -13,12 +13,25 @@ var now = typeof performance !== "undefined" && performance.now ? function() { r
 var ITERATIONS = 500000;
 var MOD = 100000007;
 
+// Retain objects globally so their identity and transitioned properties escape.
+var shapeObjects = [];
+
 function runObjectShapes(n, mod) {
+    var objects = new Array(n);
+    shapeObjects = objects;
+    for (var i = 0; i < n; i = i + 1) {
+        objects[i] = { x: i, y: i * 2 };
+    }
+    for (var i = 0; i < n; i = i + 1) {
+        var obj = objects[i];
+        obj.sum = obj.x + obj.y; // Add a property.
+        delete obj.y;           // Remove a property.
+        obj.z = obj.x ^ 7;      // Add another property after deletion.
+    }
     var total = 0;
     for (var i = 0; i < n; i = i + 1) {
-        var obj = { x: i, y: i * 2, sum: 0 };
-        obj.sum = obj.x + obj.y;
-        total = (total + obj.sum) % mod;
+        var obj = objects[i];
+        total = (total + obj.x + obj.sum + obj.z + ("y" in obj ? 17 : 1)) % mod;
     }
     return total;
 }
