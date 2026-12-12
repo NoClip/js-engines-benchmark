@@ -674,18 +674,25 @@
                 <div class="stat-card-subtitle">Covering JIT, Stack, Heap, Strings</div>
             </div>
             <div class="card">
-                <div class="stat-card-title">Checksum Parity</div>
+                <div class="stat-card-title">Expected Checksum Validation</div>
                 <div class="stat-card-value" id="card-parity" style="color: var(--accent-green);">-</div>
-                <div class="stat-card-subtitle" id="card-parity-sub">Bit-for-bit mathematical equality</div>
+                <div class="stat-card-subtitle" id="card-parity-sub">Every measured iteration matches frozen expected.json</div>
             </div>
             <div class="card">
-                <div class="stat-card-title">Fastest Engine (Overall Mean)</div>
+                <div class="stat-card-title">Smallest Sum of Verified Kernel Means</div>
                 <div class="stat-card-value" id="card-fastest">-</div>
                 <div class="stat-card-subtitle" id="card-fastest-sub">-</div>
             </div>
         </div>
 
         <div class="engine-legend" id="engine-legend"></div>
+
+        <div class="table-section">
+            <h2>Empty-script whole-process wall time (ms)</h2>
+            <p>Includes launch, empty-file evaluation and shutdown; measured separately and never subtracted.</p>
+            <table><thead><tr><th>Engine</th><th>Mean</th><th>Median</th><th>Stddev</th><th>Script clock</th></tr></thead>
+                <tbody id="startup-tbody"></tbody></table>
+        </div>
 
         <div class="charts-grid">
             <div class="chart-card">
@@ -768,6 +775,21 @@
             return `<span class="eng-header-main">${name}</span>`;
         }
 
+        // Comparisons and parity are validated in Python, never recomputed here.
+        function validatedComparison(result, baselineId) {
+            return result?.comparisons?.[baselineId] ??
+                { speedup: null, label: "n/a (unavailable)" };
+        }
+        function validatedParity(result) {
+            return !!result && !result.error && result.checksum_status === "PASS";
+        }
+        function usableTiming(result) {
+            return validatedParity(result) && Number.isFinite(result.mean) && result.mean > 0;
+        }
+        function formatNumber(value) {
+            return Number.isFinite(value) ? value.toFixed(2) : "n/a";
+        }
+
         document.addEventListener("DOMContentLoaded", () => {
             if (!reportData) return;
 
@@ -778,7 +800,7 @@
 
             // Render Header & Meta
             document.getElementById("generated-at").textContent = "Generated: " + new Date(reportData.timestamp).toLocaleString();
-            document.getElementById("iterations-meta").textContent = `${config.iterations || 5} Iterations / ${config.warmup || 2} Warmups`;
+            document.getElementById("iterations-meta").textContent = `${config.iterations ?? 5} Iterations / ${config.warmup ?? 2} Fresh-process Warmups`;
 
             document.getElementById("card-engine-count").textContent = engines.length;
             document.getElementById("card-engine-list").textContent = engines.map(e => e.name).join(", ");
@@ -789,46 +811,39 @@
             let passedChecks = 0;
             benchmarks.forEach(b => {
                 const bRes = results[b.id] || {};
-                let refChecksum = bRes[config.baseline]?.checksum;
-                if (refChecksum === undefined || refChecksum === null) {
-                    for (const e of engines) {
-                        if (bRes[e.id]?.checksum !== undefined && bRes[e.id]?.checksum !== null) {
-                            refChecksum = bRes[e.id].checksum;
-                            break;
-                        }
-                    }
-                }
                 engines.forEach(e => {
-                    if (bRes[e.id]) {
-                        totalChecks++;
-                        if (bRes[e.id].checksum === refChecksum && refChecksum !== null && refChecksum !== undefined) {
-                            passedChecks++;
-                        }
-                    }
+                    totalChecks++;
+                    if (validatedParity(bRes[e.id])) passedChecks++;
                 });
             });
 
-            const parityPct = totalChecks > 0 ? ((passedChecks / totalChecks) * 100).toFixed(0) : 100;
-            document.getElementById("card-parity").textContent = parityPct + "% MATCH";
-            document.getElementById("card-parity-sub").textContent = `${passedChecks}/${totalChecks} tests identical checksum`;
+            const parityPct = totalChecks > 0 ? ((passedChecks / totalChecks) * 100).toFixed(0) : 0;
+            document.getElementById("card-parity").textContent = parityPct + "% PASS";
+            document.getElementById("card-parity-sub").textContent = `${passedChecks}/${totalChecks} engine/workload results match expected.json`;
 
-            // Calculate overall fastest engine
-            let totalDurations = {};
-            engines.forEach(e => totalDurations[e.id] = 0);
-            benchmarks.forEach(b => {
-                engines.forEach(e => {
-                    if (results[b.id]?.[e.id]?.mean) {
-                        totalDurations[e.id] += results[b.id][e.id].mean;
-                    }
-                });
+            // Only complete, verified suites with positive times are eligible.
+            const eligible = engines.filter(e => benchmarks.length > 0 &&
+                benchmarks.every(b => usableTiming(results[b.id]?.[e.id])));
+            const totals = Object.fromEntries(eligible.map(e => [e.id,
+                benchmarks.reduce((sum, b) => sum + results[b.id][e.id].mean, 0)]));
+            const fastestEngine = eligible.sort((a, b) => totals[a.id] - totals[b.id])[0];
+            document.getElementById("card-fastest").textContent = fastestEngine?.name ?? "n/a";
+            document.getElementById("card-fastest-sub").textContent = fastestEngine
+                ? `Sum of kernel means: ${totals[fastestEngine.id].toFixed(1)} ms`
+                : "Requires a complete verified suite with positive times";
+
+            const startupBody = document.getElementById("startup-tbody");
+            engines.forEach(e => {
+                const startup = reportData.startup?.[e.id];
+                const stats = startup?.stats;
+                const row = document.createElement("tr");
+                const valid = startup && !startup.error && startup.samples?.length > 0;
+                row.innerHTML = `<td>${e.name}</td><td>${valid ? formatNumber(stats.mean) : "ERR"}</td>
+                    <td>${valid ? formatNumber(stats.median) : "ERR"}</td>
+                    <td>${valid ? formatNumber(stats.std_dev) : "ERR"}</td>
+                    <td>${(e.clocks || []).join(", ") || "unknown"}</td>`;
+                startupBody.appendChild(row);
             });
-
-            let fastestId = Object.keys(totalDurations).reduce((a, b) => totalDurations[a] < totalDurations[b] ? a : b, engines[0]?.id);
-            let fastestEngine = engines.find(e => e.id === fastestId);
-            if (fastestEngine) {
-                document.getElementById("card-fastest").textContent = fastestEngine.name;
-                document.getElementById("card-fastest-sub").textContent = `Total suite time: ${totalDurations[fastestId].toFixed(1)} ms`;
-            }
 
             // Render Legend
             const legendContainer = document.getElementById("engine-legend");
@@ -990,7 +1005,10 @@
                     backgroundColor: e.color,
                     borderColor: e.color,
                     borderWidth: 1,
-                    data: benchmarks.map(b => results[b.id]?.[e.id]?.mean || 0)
+                    data: benchmarks.map(b => {
+                        const r = results[b.id]?.[e.id];
+                        return usableTiming(r) ? r.mean : null;
+                    })
                 }));
                 timeChart.update();
 
@@ -1004,9 +1022,7 @@
                     borderWidth: 1,
                     data: benchmarks.map(b => {
                         const bRes = results[b.id] || {};
-                        const baseMean = bRes[currentBaselineId]?.mean || 1;
-                        const curMean = bRes[e.id]?.mean || baseMean;
-                        return curMean > 0 ? +(baseMean / curMean).toFixed(2) : 0;
+                        return validatedComparison(bRes[e.id], currentBaselineId).speedup;
                     })
                 }));
 
@@ -1055,13 +1071,12 @@
 
                 benchmarks.forEach(b => {
                     const bRes = results[b.id] || {};
-                    const baseMean = bRes[currentBaselineId]?.mean || 1.0;
 
                     let fastestMean = Infinity;
                     let fastestId = null;
                     visibleEngines.forEach(e => {
                         const m = bRes[e.id]?.mean;
-                        if (m && m < fastestMean) {
+                        if (usableTiming(bRes[e.id]) && m < fastestMean) {
                             fastestMean = m;
                             fastestId = e.id;
                         }
@@ -1083,22 +1098,15 @@
 
                         const isBase = (e.id === currentBaselineId);
                         const isBest = (e.id === fastestId && visibleEngines.length > 1);
-                        const speedup = r.mean > 0 ? (baseMean / r.mean) : 0.0;
-
-                        let speedupSub = "";
-                        if (isBase) {
-                            speedupSub = `<div style="font-size:0.75rem; color: var(--accent-purple); font-weight:600;">1.00x Base</div>`;
-                        } else if (speedup >= 1.0) {
-                            speedupSub = `<div style="font-size:0.75rem;" class="speedup-faster">${speedup.toFixed(2)}x faster</div>`;
-                        } else {
-                            speedupSub = `<div style="font-size:0.75rem;" class="speedup-slower">${(1/speedup).toFixed(2)}x slower</div>`;
-                        }
+                        const comparison = validatedComparison(r, currentBaselineId);
+                        const speedupSub = `<div style="font-size:0.75rem;">${comparison.label}</div>
+                            <div>${r.checksum_status || "UNVERIFIED"}</div>`;
 
                         const bestClass = isBest ? "matrix-cell-best" : "";
                         tr.innerHTML += `
                             <td style="text-align: center;">
                                 <div class="${bestClass}">
-                                    <div>${r.mean.toFixed(2)} ms</div>
+                                    <div>${r.error ? "ERR" : formatNumber(r.mean) + " ms"}</div>
                                     ${speedupSub}
                                 </div>
                             </td>
@@ -1123,8 +1131,6 @@
                 const rows = [];
                 benchmarks.forEach(b => {
                     const bRes = results[b.id] || {};
-                    const baseMean = bRes[currentBaselineId]?.mean || 1.0;
-                    const refChecksum = bRes[currentBaselineId]?.checksum || bRes[engines[0]?.id]?.checksum;
 
                     engines.forEach(e => {
                         if (!isEngineVisible(e.id)) return;
@@ -1133,8 +1139,9 @@
                         if (!r) return;
 
                         const isBaseline = (e.id === currentBaselineId);
-                        const speedup = r.mean > 0 ? (baseMean / r.mean) : 0.0;
-                        const checksumMatch = (r.checksum === refChecksum);
+                        const comparison = validatedComparison(r, currentBaselineId);
+                        const speedup = comparison.speedup;
+                        const checksumMatch = validatedParity(r);
 
                         rows.push({
                             b,
@@ -1142,6 +1149,7 @@
                             r,
                             isBaseline,
                             speedup,
+                            comparison,
                             checksumMatch
                         });
                     });
@@ -1189,6 +1197,10 @@
                             res = a.r.std_dev - b.r.std_dev;
                             break;
                         case "speedup":
+                            if (a.speedup === null || b.speedup === null) {
+                                if (a.speedup === b.speedup) return 0;
+                                return a.speedup === null ? 1 : -1;
+                            }
                             res = a.speedup - b.speedup;
                             break;
                         case "checksum":
@@ -1207,18 +1219,10 @@
                         tr.className = "row-is-baseline";
                     }
 
-                    let speedupHtml = "";
-                    if (item.isBaseline) {
-                        speedupHtml = `<span class="badge badge-baseline">1.00x [BASELINE]</span>`;
-                    } else if (item.speedup >= 1.0) {
-                        speedupHtml = `<span class="speedup-faster">${item.speedup.toFixed(2)}x faster</span>`;
-                    } else {
-                        speedupHtml = `<span class="speedup-slower">${(1 / item.speedup).toFixed(2)}x slower</span>`;
-                    }
-
+                    const speedupHtml = `<span>${item.comparison.label}</span>`;
                     const badge = item.checksumMatch
-                        ? `<span class="badge badge-pass">VALID (${item.r.checksum})</span>`
-                        : `<span class="badge badge-fail">MISMATCH (${item.r.checksum})</span>`;
+                        ? `<span class="badge badge-pass">PASS (${item.r.checksum})</span>`
+                        : `<span class="badge badge-fail">${item.r.checksum_status || "UNVERIFIED"}</span>`;
 
                     const typeBadge = item.e.type === "engine"
                         ? `<span class="badge badge-engine">ENGINE</span>`
@@ -1231,9 +1235,9 @@
                         <td><span style="color: ${item.e.color}">●</span> <strong>${item.e.name}</strong></td>
                         <td>${typeBadge}</td>
                         <td><small style="color: var(--text-secondary)">${item.e.engine_backend || 'VM'}</small></td>
-                        <td><strong>${item.r.mean.toFixed(2)}</strong></td>
-                        <td>${item.r.median.toFixed(2)}</td>
-                        <td>±${item.r.std_dev.toFixed(2)}</td>
+                        <td><strong>${item.r.error ? "ERR" : formatNumber(item.r.mean)}</strong></td>
+                        <td>${item.r.error ? "ERR" : formatNumber(item.r.median)}</td>
+                        <td>±${item.r.error ? "ERR" : formatNumber(item.r.std_dev)}</td>
                         <td>${speedupHtml}</td>
                         <td>${badge}</td>
                     `;

@@ -151,6 +151,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["samples"], [4])
         self.assertEqual(result["wall_samples"], [9])
         self.assertEqual(result["wall_stats"]["mean"], 9)
+        self.assertEqual(result["comparisons"]["v8_turbofan"]["label"], "2.00x slower")
         self.assertEqual(result["clock"], "Date.now")
         self.assertEqual(result["clocks"], ["Date.now"])
         self.assertEqual(data["engines"][0]["clocks"], ["Date.now"])
@@ -276,6 +277,21 @@ class StartupTests(unittest.TestCase):
             with patch.object(Path, "glob",
                               return_value=[Path("empty.js"), Path("01_arithmetic_loop.js")]):
                 self.assertEqual(runner.discover_benchmarks(), [Path("01_arithmetic_loop.js")])
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_ratios_require_verified_results_and_positive_finite_times(self):
+        valid = {"mean": 2, "checksum_status": "PASS", "error": None}
+        self.assertEqual(runner.validated_comparison(valid, valid, True)["speedup"], 1)
+        for mean in [0, None, math.nan, math.inf]:
+            with self.subTest(mean=mean):
+                comparison = runner.validated_comparison({**valid, "mean": mean}, valid)
+                self.assertIsNone(comparison["speedup"])
+        self.assertIsNone(runner.validated_comparison(valid, None)["speedup"])
+        self.assertIsNone(runner.validated_comparison(
+            valid, {**valid, "checksum_status": "MISMATCH"})["speedup"])
+        self.assertIsNone(runner.validated_comparison(
+            {**valid, "error": "failed"}, valid)["speedup"])
 
 if __name__ == "__main__":
     unittest.main()

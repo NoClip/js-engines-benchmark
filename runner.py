@@ -256,6 +256,32 @@ def load_expected_checksums():
         expected[name] = value
     return expected
 
+def validated_comparison(data, baseline, is_baseline=False):
+    """One ratio/parity policy for terminal, Markdown and every HTML baseline."""
+    result = {"speedup": None, "label": "n/a (unavailable)"}
+    if not data or data.get("error"):
+        result["label"] = "n/a (measurement failed)"
+    elif data.get("checksum_status") != "PASS":
+        result["label"] = data.get("checksum_status", "UNVERIFIED")
+    elif not baseline or baseline.get("error"):
+        result["label"] = "n/a (baseline unavailable)"
+    elif baseline.get("checksum_status") != "PASS":
+        result["label"] = "n/a (baseline invalid)"
+    else:
+        mean, base_mean = data.get("mean"), baseline.get("mean")
+        if any(type(value) not in (int, float) or not math.isfinite(value)
+               for value in (mean, base_mean)):
+            return result
+        if mean <= 0 or base_mean <= 0:
+            result["label"] = "n/a (below timer resolution)"
+        else:
+            speedup = base_mean / mean
+            result["speedup"] = speedup
+            result["label"] = ("1.00x (Base)" if is_baseline else
+                               f"{speedup:.2f}x faster" if speedup >= 1 else
+                               f"{1 / speedup:.2f}x slower")
+    return result
+
 def checksum_status(checksums, expected, iterations, failed=False):
     if failed:
         return "FAIL"
@@ -564,15 +590,13 @@ def main():
     for b_meta in bench_meta_list:
         b_id = b_meta["id"]
         b_res = results[b_id]
-        ref_checksum = None
-
-        # Keep the selected baseline even when its timer reports zero.
-        # A failed baseline makes ratios unavailable; never silently substitute one.
-        baseline_data = b_res.get(baseline_id, {})
-        baseline_mean = None
-        if not baseline_data.get("error"):
-            baseline_mean = baseline_data.get("mean")
-
+        # Export comparisons for every selectable HTML baseline.
+        for e_id, data in b_res.items():
+            data["comparisons"] = {
+                candidate_id: validated_comparison(
+                    data, b_res.get(candidate_id), e_id == candidate_id)
+                for candidate_id in avail_engine_ids
+            }
 
         for eng in active_engines:
             e_id = eng["id"]
@@ -589,23 +613,9 @@ def main():
             std_dev = data["std_dev"]
             csum = data["checksum"]
 
-            is_valid_csum = data["checksum_status"] == "PASS"
             csum_status = data["checksum_status"]
 
-            if baseline_mean is None:
-                rel_str = "n/a (baseline unavailable)"
-            elif not is_valid_csum:
-                rel_str = data["checksum_status"]
-            elif baseline_data.get("checksum_status") != "PASS":
-                rel_str = "n/a (baseline invalid)"
-            elif mean <= 0 or baseline_mean <= 0:
-                rel_str = "n/a (below timer resolution)"
-            elif e_id == baseline_id:
-                rel_str = "1.00x (Base)"
-            else:
-                speedup = baseline_mean / mean
-                rel_str = (f"{speedup:.2f}x faster" if speedup >= 1.0
-                           else f"{(1/speedup):.2f}x slower")
+            rel_str = data["comparisons"][baseline_id]["label"]
 
             print(header_fmt.format(b_id, eng["name"], e_type, f"{mean:.2f}", f"{median:.2f}", f"±{std_dev:.2f}", rel_str, csum_status))
             summary_md_rows.append(f"| `{b_id}` | {b_meta.get('author', 'Standard')} | {eng['name']} | **{e_type}** | {e_backend} | {mean:.2f} ms | {median:.2f} ms | {rel_str} | `{csum}` ({csum_status}) |")
@@ -671,13 +681,7 @@ def main():
             with open(html_out_path, "w", encoding="utf-8") as f:
                 f.write(rendered_html)
 
-            # Also copy to root report.html for convenience
-            root_report = BASE_DIR / "report.html"
-            with open(root_report, "w", encoding="utf-8") as f:
-                f.write(rendered_html)
-
             print(f"[+] Interactive HTML report generated: {html_out_path}")
-            print(f"[+] Root report updated: {root_report}")
         else:
             print(f"[WARN] HTML template not found at {html_template_path}")
 
