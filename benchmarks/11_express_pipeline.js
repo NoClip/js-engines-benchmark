@@ -85,7 +85,13 @@ function processPipeline(req, reqIndex) {
 }
 
 function formatHttpResponse(res) {
-    return "HTTP/1.1 " + res.statusCode + " OK\r\nContent-Length: " + res.body.length + "\r\n\r\n" + res.body;
+    var text = "HTTP/1.1 " + res.statusCode + " OK\r\n";
+    var names = Object.keys(res.headers);
+    names.sort();
+    for (var i = 0; i < names.length; i = i + 1) {
+        text = text + names[i] + ": " + res.headers[names[i]] + "\r\n";
+    }
+    return text + "Content-Length: " + res.body.length + "\r\n\r\n" + res.body;
 }
 
 function runExpressBenchmark(requests, mod) {
@@ -96,9 +102,10 @@ function runExpressBenchmark(requests, mod) {
         var res = processPipeline(req, i);
         var httpText = formatHttpResponse(res);
 
-        // Fold status code and response text length into checksum
-        var hash = (res.statusCode * 31 + httpText.length + (i & 0xff)) | 0;
-        checksum = (checksum + hash) % mod;
+        // Observe every serialized header and body character.
+        for (var c = 0; c < httpText.length; c = c + 1) {
+            checksum = (checksum * 31 + httpText.charCodeAt(c)) % mod;
+        }
     }
 
     return checksum;

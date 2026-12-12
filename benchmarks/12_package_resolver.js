@@ -39,6 +39,57 @@ var ROOT_DEPS = [
     "postcss", "autoprefixer", "zod", "prisma", "trpc"
 ];
 
+// SemVer 2.0.0 precedence for valid versions; build metadata has no precedence.
+function parseSemver(version) {
+    var match = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+    if (!match) throw new Error("Invalid semantic version: " + version);
+    var pre = match[4] ? match[4].split(".") : [];
+    for (var i = 0; i < pre.length; i = i + 1) {
+        if (/^[0-9]+$/.test(pre[i]) && pre[i].length > 1 && pre[i].charAt(0) === "0") {
+            throw new Error("Invalid numeric prerelease: " + version);
+        }
+    }
+    return { core: [match[1], match[2], match[3]], pre: pre };
+}
+
+function compareNumericIdentifiers(a, b) {
+    // Compare decimal strings without losing precision on large identifiers.
+    if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+    return a === b ? 0 : (a < b ? -1 : 1);
+}
+
+function compareSemver(a, b) {
+    var left = parseSemver(a);
+    var right = parseSemver(b);
+    for (var i = 0; i < 3; i = i + 1) {
+        var difference = compareNumericIdentifiers(left.core[i], right.core[i]);
+        if (difference !== 0) return difference;
+    }
+    if (left.pre.length === 0 || right.pre.length === 0) {
+        return left.pre.length === right.pre.length ? 0 : (left.pre.length === 0 ? 1 : -1);
+    }
+    for (var i = 0; i < left.pre.length && i < right.pre.length; i = i + 1) {
+        var x = left.pre[i], y = right.pre[i];
+        if (x === y) continue;
+        var xNumeric = /^[0-9]+$/.test(x), yNumeric = /^[0-9]+$/.test(y);
+        if (xNumeric && yNumeric) return compareNumericIdentifiers(x, y);
+        if (xNumeric !== yNumeric) return xNumeric ? -1 : 1;
+        return x < y ? -1 : 1;
+    }
+    return left.pre.length === right.pre.length ? 0 : (left.pre.length < right.pre.length ? -1 : 1);
+}
+
+function hashPackageOrder(order, resolved, mod) {
+    var hash = order.length * 17;
+    for (var i = 0; i < order.length; i = i + 1) {
+        var entry = order[i] + "@" + resolved[order[i]] + "\n";
+        for (var c = 0; c < entry.length; c = c + 1) {
+            hash = (hash * 31 + entry.charCodeAt(c)) % mod;
+        }
+    }
+    return hash;
+}
+
 function resolveOnePackage(pkg, resolved, queue, registry) {
     if (resolved[pkg]) {
         return;
@@ -48,7 +99,7 @@ function resolveOnePackage(pkg, resolved, queue, registry) {
         return;
     }
     var verList = Object.keys(versions);
-    verList.sort();
+    verList.sort(compareSemver);
     var chosenVer = verList[verList.length - 1];
     resolved[pkg] = chosenVer;
 
@@ -116,11 +167,8 @@ function runPackageResolver(resolutions, mod) {
         var resolved = resolveDependencies(ROOT_DEPS, REGISTRY);
         var order = topologicalSort(resolved, REGISTRY);
 
-        // Fold installation order into deterministic checksum
-        var passHash = order.length * 17;
-        for (var i = 0; i < order.length; i = i + 1) {
-            passHash = (((passHash * 31 + order[i].length + i) % mod) + mod) % mod;
-        }
+        // Observe complete names and chosen versions in installation order.
+        var passHash = hashPackageOrder(order, resolved, mod);
         checksum = (((checksum + passHash + r) % mod) + mod) % mod;
     }
 

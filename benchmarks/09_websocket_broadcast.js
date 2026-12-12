@@ -25,9 +25,9 @@ function dispatchToClients(b, serverPayload, clientBuffers, currentChecksum, mod
     var csum = currentChecksum;
     for (var i = 0; i < CLIENT_COUNT; i = i + 1) {
         var buf = clientBuffers[i];
-        for (var j = 0; j < PAYLOAD_SIZE; j = j + 8) {
+        for (var j = 0; j < PAYLOAD_SIZE; j = j + 1) {
             buf[j] = (serverPayload[j] + b + i) & 0xff;
-            csum = (csum + buf[j]) % mod;
+            csum = (csum * 31 + buf[j]) % mod;
         }
     }
     return csum;
