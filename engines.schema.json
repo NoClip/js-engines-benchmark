@@ -35,6 +35,16 @@
             "type": "string",
             "description": "Default binary command or path"
           },
+          "env": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Environment variables that may hold the engine binary path (checked first; <ID>_PATH and <ID>_BIN are always checked too)"
+          },
+          "paths": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Candidate binary locations tried before the system PATH. Supports ~, $VAR/%VAR%, and paths relative to the suite; .exe/.cmd is added automatically on Windows"
+          },
           "args": {
             "type": "array",
             "items": { "type": "string" },

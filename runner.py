@@ -12,6 +12,7 @@ import shutil
 import argparse
 import subprocess
 import statistics
+import math
 from pathlib import Path
 from installer import get_installed_path, install_engine
 
@@ -38,14 +39,52 @@ def load_engine_registry():
         data = json.load(f)
     return data.get("engines", [])
 
+IS_WINDOWS = os.name == "nt"
+# Windows runs a bare name through PATHEXT; mirror that for explicit paths.
+EXE_SUFFIXES = [x.lower() for x in os.environ.get("PATHEXT", ".EXE;.CMD;.BAT").split(";") if x] if IS_WINDOWS else []
+
+def _expand_path(raw):
+    """Expand ~ and $VAR / %VAR%; resolve relative paths against the suite directory."""
+    path = Path(os.path.expandvars(os.path.expanduser(str(raw))))
+    return path if path.is_absolute() else BASE_DIR / path
+
+def _as_executable(path):
+    """Return the runnable file for path (adding .exe/.cmd/... on Windows), or None."""
+    candidates = [path]
+    if IS_WINDOWS and path.suffix.lower() not in EXE_SUFFIXES:
+        candidates += [path.with_name(path.name + suffix) for suffix in EXE_SUFFIXES]
+    for cand in candidates:
+        if cand.is_file() and (IS_WINDOWS or os.access(cand, os.X_OK)):
+            return cand.resolve()
+    return None
+
+def _env_overrides(engine):
+    """Env vars that may point at the engine binary: the config's "env" list, then <ID>_PATH and <ID>_BIN."""
+    engine_id = engine.get("id", "").upper().replace("-", "_")
+    return list(engine.get("env", [])) + [f"{engine_id}_PATH", f"{engine_id}_BIN"]
+
 def check_engine_availability(engine, auto_install=False):
-    # 0. Check if engine is already provisioned in local .engines/<id>/
+    """Locate an engine binary the same way on Windows, Linux and macOS.
+
+    Order: env override, local .engines/ install, optional auto-install, "command" as a
+    path, the config's "paths" candidates, the system PATH, then a --version probe.
+    """
+    # 1. An explicit environment override wins (e.g. R8_PATH, V8_STANDALONE_PATH).
+    for var in _env_overrides(engine):
+        value = os.environ.get(var)
+        if value:
+            found = _as_executable(_expand_path(value))
+            if found:
+                engine["command"] = str(found)
+                return True
+
+    # 2. Already provisioned in the local .engines/<id>/ directory.
     installed = get_installed_path(engine)
     if installed and installed.is_file():
         engine["command"] = str(installed)
         return True
 
-    # 1. If auto_install requested and engine has install metadata, provision official prebuilt
+    # 3. Provision the official prebuilt binary when asked to.
     if auto_install and engine.get("install"):
         newly_installed = install_engine(engine)
         if newly_installed and newly_installed.is_file():
@@ -53,67 +92,33 @@ def check_engine_availability(engine, auto_install=False):
             return True
 
     cmd_raw = engine.get("command", "")
-    cmd_path = Path(cmd_raw)
 
-    # 2. Check if direct executable path exists
-    if cmd_path.exists() and cmd_path.is_file():
-        return True
-
-    # 3. Check if relative to BASE_DIR
-    rel_path = (BASE_DIR / cmd_raw).resolve()
-    if rel_path.exists() and rel_path.is_file():
-        engine["command"] = str(rel_path)
-        return True
-
-    # 4. Check environment variables
-    if engine.get("id") == "r8":
-        r8_env = os.environ.get("R8_PATH") or os.environ.get("R8_BIN")
-        if r8_env and Path(r8_env).is_file():
-            engine["command"] = str(Path(r8_env).resolve())
+    # 4. "command" given as a path (absolute, ~, or relative to the suite).
+    if cmd_raw and (os.sep in cmd_raw or "/" in cmd_raw or cmd_raw.startswith("~")):
+        found = _as_executable(_expand_path(cmd_raw))
+        if found:
+            engine["command"] = str(found)
             return True
 
-        local_bin = [
-            BASE_DIR / "bin" / "r8.exe",
-            BASE_DIR / "bin" / "r8",
-        ]
-        for cand in local_bin:
-            if cand.exists() and cand.is_file():
-                engine["command"] = str(cand.resolve())
-                return True
-
-    if engine.get("id") == "bun":
-        bun_home = Path.home() / ".bun" / "bin" / ("bun.exe" if os.name == "nt" else "bun")
-        if bun_home.exists() and bun_home.is_file():
-            engine["command"] = str(bun_home.resolve())
+    # 5. Well-known install locations from engines.json "paths".
+    for candidate in engine.get("paths", []):
+        found = _as_executable(_expand_path(candidate))
+        if found:
+            engine["command"] = str(found)
             return True
 
-    # 5. Check if executable is available on system PATH
-    found = shutil.which(cmd_raw)
+    # 6. The system PATH (shutil.which honours PATHEXT on Windows).
+    found = shutil.which(cmd_raw) if cmd_raw else None
     if found:
+        engine["command"] = found
         return True
 
-    if engine.get("id") == "javascriptcore":
-        macos_jsc_paths = [
-            Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"),
-            Path("/System/Library/Frameworks/JavaScriptCore.framework/Resources/jsc"),
-        ]
-        for p in macos_jsc_paths:
-            if p.exists() and p.is_file():
-                engine["command"] = str(p)
-                return True
-
-    if engine.get("id") == "r8":
-        found_r8 = shutil.which("r8")
-        if found_r8:
-            engine["command"] = found_r8
-            return True
-
-    # 5. Check version args test
+    # 7. Last resort: the command answers its version flag.
     version_args = engine.get("version_args", [])
-    if version_args:
+    if cmd_raw and version_args:
         try:
-            cmd = [cmd_raw] + version_args
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3)
+            res = subprocess.run([cmd_raw] + version_args, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=3)
             if res.returncode == 0:
                 return True
         except Exception:
@@ -126,16 +131,47 @@ def discover_benchmarks(filter_names=None):
         print(f"[ERROR] Benchmarks directory not found: {BENCHMARKS_DIR}")
         sys.exit(1)
 
-    benchmarks = sorted(list(BENCHMARKS_DIR.glob("*.js")))
+    benchmarks = sorted(b for b in BENCHMARKS_DIR.glob("*.js") if b.name != "empty.js")
     if filter_names:
         filter_set = set(filter_names)
         benchmarks = [b for b in benchmarks if b.stem in filter_set or b.name in filter_set]
 
     return benchmarks
 
+def engine_command(engine, script_path):
+    template = [engine["command"]] + engine.get("args", ["{file}"])
+    return [str(script_path.resolve()) if arg == "{file}" else arg for arg in template]
+
+def measure_startup(engine, iterations, warmup):
+    """Empty-script whole-process wall time, including shutdown and parent overhead."""
+    command = engine_command(engine, BENCHMARKS_DIR / "empty.js")
+
+    def once():
+        start = time.perf_counter()
+        error = None
+        try:
+            proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True, timeout=30, cwd=str(BASE_DIR))
+            if proc.returncode != 0:
+                error = proc.stderr.strip() or f"Exited with code {proc.returncode}"
+        except subprocess.TimeoutExpired:
+            error = "Timeout after 30s"
+        except Exception as exc:
+            error = str(exc)
+        return {"wall_duration_ms": (time.perf_counter() - start) * 1000,
+                "success": error is None, "error": error}
+
+    warmups = [once() for _ in range(warmup)]
+    measurements = [once() for _ in range(iterations)]
+    samples = [result["wall_duration_ms"] for result in measurements if result["success"]]
+    errors = [result["error"] for result in measurements if not result["success"]]
+    return {"samples": samples, "stats": calculate_stats(samples),
+            "measurements": measurements, "warmup_results": warmups,
+            "successful_iterations": len(samples), "failed_iterations": len(errors),
+            "error": "; ".join(errors) if errors else None}
+
 def run_single_benchmark(engine, script_path):
-    cmd_template = [engine["command"]] + engine.get("args", ["{file}"])
-    resolved_cmd = [str(script_path.resolve()) if arg == "{file}" else arg for arg in cmd_template]
+    resolved_cmd = engine_command(engine, script_path)
 
     start_wall = time.perf_counter()
     try:
@@ -164,23 +200,32 @@ def run_single_benchmark(engine, script_path):
                 json_part = line[len(PREFIX):].strip()
                 try:
                     payload = json.loads(json_part)
+                    if not isinstance(payload, dict):
+                        continue
+                    duration = payload.get("duration_ms")
+                    if (type(duration) not in (int, float)
+                            or not math.isfinite(duration) or duration < 0
+                            or type(payload.get("checksum")) not in (int, float)
+                            or not math.isfinite(payload["checksum"])):
+                        continue
                     return {
                         "success": True,
-                        "duration_ms": float(payload.get("duration_ms", wall_duration_ms)),
+                        "duration_ms": float(duration),
+                        "wall_duration_ms": wall_duration_ms,
                         "checksum": payload.get("checksum"),
+                        "clock": payload.get("clock", "unknown"),
                         "category": payload.get("category", "General"),
                         "error": None
                     }
-                except Exception as e:
-                    pass
+                except (ValueError, TypeError, OverflowError):
+                    continue
 
-        # Fallback if no BENCHMARK_OUTPUT line
         return {
-            "success": True,
+            "success": False,
             "duration_ms": wall_duration_ms,
+            "wall_duration_ms": wall_duration_ms,
             "checksum": None,
-            "category": "General",
-            "error": None
+            "error": "Missing or invalid BENCHMARK_OUTPUT (finite nonnegative duration_ms and finite numeric checksum required)"
         }
 
     except subprocess.TimeoutExpired:
@@ -197,6 +242,55 @@ def run_single_benchmark(engine, script_path):
             "duration_ms": 0.0,
             "checksum": None
         }
+
+def load_expected_checksums():
+    """Frozen Node-generated answers, independent of engines in the current run."""
+    path = BENCHMARKS_DIR / "expected.json"
+    with open(path, "r", encoding="utf-8") as f:
+        entries = json.load(f)["benchmarks"]
+    expected = {}
+    for name, entry in entries.items():
+        value = entry["checksum"]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"Invalid expected checksum for {name}")
+        expected[name] = value
+    return expected
+
+def validated_comparison(data, baseline, is_baseline=False):
+    """One ratio/parity policy for terminal, Markdown and every HTML baseline."""
+    result = {"speedup": None, "label": "n/a (unavailable)"}
+    if not data or data.get("error"):
+        result["label"] = "n/a (measurement failed)"
+    elif data.get("checksum_status") != "PASS":
+        result["label"] = data.get("checksum_status", "UNVERIFIED")
+    elif not baseline or baseline.get("error"):
+        result["label"] = "n/a (baseline unavailable)"
+    elif baseline.get("checksum_status") != "PASS":
+        result["label"] = "n/a (baseline invalid)"
+    else:
+        mean, base_mean = data.get("mean"), baseline.get("mean")
+        if any(type(value) not in (int, float) or not math.isfinite(value)
+               for value in (mean, base_mean)):
+            return result
+        if mean <= 0 or base_mean <= 0:
+            result["label"] = "n/a (below timer resolution)"
+        else:
+            speedup = base_mean / mean
+            result["speedup"] = speedup
+            result["label"] = ("1.00x (Base)" if is_baseline else
+                               f"{speedup:.2f}x faster" if speedup >= 1 else
+                               f"{1 / speedup:.2f}x slower")
+    return result
+
+def checksum_status(checksums, expected, iterations, failed=False):
+    if failed:
+        return "FAIL"
+    if expected is None:
+        return "UNVERIFIED"
+    if (len(checksums) == iterations
+            and all(type(value) in (int, float) and value == expected for value in checksums)):
+        return "PASS"
+    return "MISMATCH"
 
 def calculate_stats(samples):
     if not samples:
@@ -234,6 +328,8 @@ def main():
     parser.add_argument("--no-html", action="store_true", help="Skip generating HTML report")
     parser.add_argument("--output-dir", type=str, default=str(RESULTS_DIR), help="Output directory for reports")
     args = parser.parse_args()
+    if args.iterations < 1 or args.warmup < 0:
+        parser.error("--iterations must be positive and --warmup must be nonnegative")
 
     # Handle --sync-upstream action
     if args.sync_upstream:
@@ -333,6 +429,16 @@ def main():
     for b in benchmark_files:
         print(f"    * {b.stem}")
 
+    print_header("Empty-script whole-process wall time (never subtracted)")
+    startup_results = {}
+    for eng in active_engines:
+        startup = measure_startup(eng, args.iterations, args.warmup)
+        startup_results[eng["id"]] = startup
+        stats = startup["stats"]
+        label = (f"{stats['mean']:.2f} ms (±{stats['std_dev']:.2f})"
+                 if not startup["error"] else f"ERR: {startup['error']}")
+        print(f"  {eng['name']}: {label}")
+
     # 3. Execution Phase
     sources_manifest_path = BENCHMARKS_DIR / "sources.json"
     sources_map = {}
@@ -345,6 +451,7 @@ def main():
         except Exception:
             pass
 
+    expected_checksums = load_expected_checksums()
     bench_meta_list = []
     results = {}
 
@@ -360,20 +467,25 @@ def main():
             sys.stdout.flush()
 
             # Warmup runs
-            for _ in range(args.warmup):
-                run_single_benchmark(eng, b_file)
+            warmup_results = [run_single_benchmark(eng, b_file) for _ in range(args.warmup)]
 
             sys.stdout.write(f"Measuring ({args.iterations})... ")
             sys.stdout.flush()
 
             durations = []
+            wall_durations = []
             checksum = None
+            checksums = []
+            measurements = []
             last_err = None
 
             for _ in range(args.iterations):
                 res = run_single_benchmark(eng, b_file)
+                measurements.append(res)
+                checksums.append(res.get("checksum"))
                 if res["success"]:
                     durations.append(res["duration_ms"])
+                    wall_durations.append(res["wall_duration_ms"])
                     checksum = res["checksum"]
                     if res.get("category"):
                         category = res["category"]
@@ -390,7 +502,9 @@ def main():
                     "max": stats["max"],
                     "checksum": checksum,
                     "samples": durations,
-                    "error": None
+                    "wall_samples": wall_durations,
+                    "wall_stats": calculate_stats(wall_durations),
+                    "error": last_err
                 }
                 print(f"Done: {stats['mean']:6.2f} ms (±{stats['std_dev']:4.2f}) [Checksum: {checksum}]")
             else:
@@ -405,6 +519,20 @@ def main():
                     "error": last_err
                 }
                 print(f"FAILED! ({last_err})")
+
+            data = results[b_id][eng_id]
+            clocks = sorted({res.get("clock", "unknown") for res in measurements if res["success"]})
+            data["clocks"] = clocks
+            data["clock"] = clocks[0] if len(clocks) == 1 else ("mixed" if clocks else "unknown")
+            eng["clocks"] = sorted(set(eng.get("clocks", [])) | set(clocks))
+            data["checksums"] = checksums
+            data["expected_checksum"] = expected_checksums.get(b_id)
+            data["measurements"] = measurements
+            data["warmup_results"] = warmup_results
+            data["successful_iterations"] = len(durations)
+            data["failed_iterations"] = args.iterations - len(durations)
+            data["checksum_status"] = checksum_status(
+                checksums, data["expected_checksum"], args.iterations, bool(last_err))
 
         source_item = sources_map.get(b_id, {})
         author = source_item.get("author", "Standard Benchmark")
@@ -462,23 +590,13 @@ def main():
     for b_meta in bench_meta_list:
         b_id = b_meta["id"]
         b_res = results[b_id]
-        ref_checksum = None
-
-        # Find baseline reference engine
-        baseline_mean = 1.0
-        if baseline_id in b_res and b_res[baseline_id]["mean"] > 0:
-            baseline_mean = b_res[baseline_id]["mean"]
-            ref_checksum = b_res[baseline_id]["checksum"]
-        elif "v8_turbofan" in b_res and b_res["v8_turbofan"]["mean"] > 0:
-            baseline_mean = b_res["v8_turbofan"]["mean"]
-            ref_checksum = b_res["v8_turbofan"]["checksum"]
-        else:
-            for cand_eng in active_engines:
-                cand_id = cand_eng["id"]
-                if cand_id in b_res and b_res[cand_id].get("checksum") is not None and b_res[cand_id]["mean"] > 0:
-                    baseline_mean = b_res[cand_id]["mean"]
-                    ref_checksum = b_res[cand_id]["checksum"]
-                    break
+        # Export comparisons for every selectable HTML baseline.
+        for e_id, data in b_res.items():
+            data["comparisons"] = {
+                candidate_id: validated_comparison(
+                    data, b_res.get(candidate_id), e_id == candidate_id)
+                for candidate_id in avail_engine_ids
+            }
 
         for eng in active_engines:
             e_id = eng["id"]
@@ -495,19 +613,9 @@ def main():
             std_dev = data["std_dev"]
             csum = data["checksum"]
 
-            is_valid_csum = (csum == ref_checksum and ref_checksum is not None)
-            csum_status = "PASS" if is_valid_csum else f"MISMATCH ({csum})"
-            data["checksum_status"] = "PASS" if is_valid_csum else "MISMATCH"
+            csum_status = data["checksum_status"]
 
-            speedup = baseline_mean / mean if mean > 0 else 0.0
-            if not is_valid_csum and e_id != baseline_id:
-                rel_str = "MISMATCH"
-            elif e_id == baseline_id:
-                rel_str = "1.00x (Base)"
-            elif speedup >= 1.0:
-                rel_str = f"{speedup:.2f}x faster"
-            else:
-                rel_str = f"{(1/speedup):.2f}x slower"
+            rel_str = data["comparisons"][baseline_id]["label"]
 
             print(header_fmt.format(b_id, eng["name"], e_type, f"{mean:.2f}", f"{median:.2f}", f"±{std_dev:.2f}", rel_str, csum_status))
             summary_md_rows.append(f"| `{b_id}` | {b_meta.get('author', 'Standard')} | {eng['name']} | **{e_type}** | {e_backend} | {mean:.2f} ms | {median:.2f} ms | {rel_str} | `{csum}` ({csum_status}) |")
@@ -518,9 +626,11 @@ def main():
         "config": {
             "iterations": args.iterations,
             "warmup": args.warmup,
-            "baseline": baseline_id
+            "baseline": baseline_id,
+            "timing": "in-script; whole-process wall_samples/wall_stats reported separately; startup not subtracted"
         },
         "engines": active_engines,
+        "startup": startup_results,
         "benchmarks": bench_meta_list,
         "results": results
     }
@@ -537,6 +647,18 @@ def main():
     with open(summary_md_path, "w", encoding="utf-8") as f:
         f.write("# JavaScript Engines Benchmark Summary\n\n")
         f.write(f"Generated on {time.ctime()} with {args.iterations} measurement passes and {args.warmup} warmups.\n\n")
+        f.write("Durations use in-script timers. JSON wall_samples/wall_stats include process startup, parsing, in-script warmup, output and shutdown; empty-script startup/exit wall time is measured separately below and never subtracted.\n\n")
+        f.write("## Empty-script whole-process wall time\n\n")
+        f.write("Includes launch, empty-file evaluation, shutdown and parent overhead. Same engine flags; separate fresh-process warmups and samples.\n\n")
+        f.write("| Engine | Mean (ms) | Median (ms) | Stddev (ms) | Successful / requested |\n")
+        f.write("|:---|---:|---:|---:|:---:|\n")
+        for eng in active_engines:
+            startup = startup_results[eng["id"]]
+            stats = startup["stats"]
+            values = ("ERR | ERR | ERR" if startup["error"]
+                      else f"{stats['mean']:.2f} | {stats['median']:.2f} | {stats['std_dev']:.2f}")
+            f.write(f"| {eng['name']} | {values} | {startup['successful_iterations']} / {args.iterations} |\n")
+        f.write("\n## In-script workloads\n\n")
         f.write(f"| Benchmark | Author / Origin | Target | Type | VM Backend | Mean Duration | Median Duration | vs Baseline ({baseline_label}) | Mathematical Checksum |\n")
         f.write("|:---|:---|:---|:---:|:---|:---:|:---:|:---:|:---:|\n")
         for row in summary_md_rows:
@@ -559,17 +681,15 @@ def main():
             with open(html_out_path, "w", encoding="utf-8") as f:
                 f.write(rendered_html)
 
-            # Also copy to root report.html for convenience
-            root_report = BASE_DIR / "report.html"
-            with open(root_report, "w", encoding="utf-8") as f:
-                f.write(rendered_html)
-
             print(f"[+] Interactive HTML report generated: {html_out_path}")
-            print(f"[+] Root report updated: {root_report}")
         else:
             print(f"[WARN] HTML template not found at {html_template_path}")
 
-    print("\n[SUCCESS] Benchmark run complete!")
+    passed = all(data["checksum_status"] == "PASS"
+                 for b_res in results.values() for data in b_res.values())
+    print("\n[SUCCESS] Benchmark run complete!" if passed
+          else "\n[FAIL] Benchmark run contains failed or unverified checksums.")
+    return 0 if passed else 1
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

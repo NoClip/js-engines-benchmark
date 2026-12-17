@@ -8,7 +8,8 @@
 // Tests array buffer indexing, branch prediction, and memory-intensive prime sieve computation.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var LIMIT = 1000000;
 var MOD = 100000007;
@@ -50,5 +51,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "08_prime_sieve",
     category: "Algorithms & Memory",
     duration_ms: duration,
+    clock: clock,
     checksum: primeSum
 }));

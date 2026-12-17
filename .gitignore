@@ -22,3 +22,7 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local run output (kept private)
+results/*/
+results/*.html

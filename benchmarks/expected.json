@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "command": "node <benchmark>",
+    "node_version": "v26.15.0"
+  },
+  "benchmarks": {
+    "01_arithmetic_loop": {
+      "checksum": 93250007,
+      "sha256": "b11ef878947be1bb20c4458f74a7854701a0e16ec96f8947a9fd1c506fbca681"
+    },
+    "02_recursive_fibonacci": {
+      "checksum": 514229,
+      "sha256": "5007de662a20e706c61f7feb869bcf89b114ab9f608a843015721856df800202"
+    },
+    "03_object_shape_transitions": {
+      "checksum": 99206257,
+      "sha256": "d58ad7e7fd48126a760aec73154363c4aa341e5c05435a8c6b4d4cefe412499c"
+    },
+    "04_typedarray_throughput": {
+      "checksum": 20570159,
+      "sha256": "8781dc937de32773f404bda95eb669c1522271d1169e56b85a3670b324b31225"
+    },
+    "05_array_dynamic_ops": {
+      "checksum": 12635643,
+      "sha256": "64e9567ecef5efaaa4f87ff1cc1872ff3f260b13cd21d2c5544d9f5196b8cf31"
+    },
+    "06_string_slicing_concat": {
+      "checksum": 78814704,
+      "sha256": "1e592eeacdff71c3c453d2c4faef3aeaaa9842cf26a4cfa082d1a203269b9f34"
+    },
+    "07_crypto_hash": {
+      "checksum": 70928648,
+      "sha256": "8922ceaf6f87b1ea2375685dacc682d6d6ec184dbf90a581fced1a648f8b96d5"
+    },
+    "08_prime_sieve": {
+      "checksum": 50399398,
+      "sha256": "8b5394d0366cc168a11d8cef45bfb817795ac520d1dbe0c2c2dab20ef89704ba"
+    },
+    "09_websocket_broadcast": {
+      "checksum": 88084707,
+      "sha256": "5571ca9ada22be0bac5e475f9156a3b188bd80bfced04a1f33ac0947aec8e03d"
+    },
+    "10_postgres_row_decode": {
+      "checksum": 49791685,
+      "sha256": "9d1b0c834de95fa4bffb7b4e1b99fd101dfcc84804b292cd6d2932d1fe5159e0"
+    },
+    "11_express_pipeline": {
+      "checksum": 66462476,
+      "sha256": "b736405db02f6800eea86c82a5572794bf4d61c3a2f3cc12ee4679d1b8662dbf"
+    },
+    "12_package_resolver": {
+      "checksum": 45126045,
+      "sha256": "a82f8af7eba25a25a3851d79555b8302a30be2404bb95ace1318d491f07cb7b6"
+    }
+  }
+}

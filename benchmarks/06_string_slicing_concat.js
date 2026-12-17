@@ -8,7 +8,8 @@
 // Tests string allocation, slice/substring operations, flattening, and character accumulation.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var ITERATIONS = 200000;
 var MOD = 100000007;
@@ -23,12 +24,17 @@ function runStringConcat(iterations, mod) {
         var sub = alphabet.substring(startIdx, startIdx + 8);
         acc = acc + sub;
         if (acc.length > 200) {
-            checksum = (checksum + acc.length) % mod;
+            // Consume each discarded character before slicing it away.
+            for (var c = 0; c < 50; c = c + 1) {
+                checksum = (checksum * 31 + acc.charCodeAt(c)) % mod;
+            }
             acc = acc.substring(50);
         }
     }
 
-    checksum = (checksum + acc.length) % mod;
+    for (var c = 0; c < acc.length; c = c + 1) {
+        checksum = (checksum * 31 + acc.charCodeAt(c)) % mod;
+    }
     return checksum;
 }
 
@@ -44,5 +50,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "06_string_slicing_concat",
     category: "Strings & Slicing",
     duration_ms: duration,
+    clock: clock,
     checksum: checksum
 }));

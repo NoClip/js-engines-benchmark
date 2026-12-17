@@ -8,7 +8,8 @@
 // Tests dynamic array allocation, push operations, growth reallocation, and sequential traversal.
 
 var log = typeof console !== "undefined" && console.log ? console.log : print;
-var now = typeof performance !== "undefined" && performance.now ? function() { return performance.now(); } : Date.now;
+var clock = typeof performance !== "undefined" && performance.now ? "performance.now" : "Date.now";
+var now = clock === "performance.now" ? function() { return performance.now(); } : Date.now;
 
 var COUNT = 500000;
 var MOD = 100000007;
@@ -38,5 +39,6 @@ log("BENCHMARK_OUTPUT:" + JSON.stringify({
     name: "05_array_dynamic_ops",
     category: "Arrays & Collections",
     duration_ms: duration,
+    clock: clock,
     checksum: sum
 }));
