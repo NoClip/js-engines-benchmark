@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JS Engines Benchmark Suite - Performance Report</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f141c;
+            --bg-secondary: #171d26;
+            --bg-card: #1f2733;
+            --border-color: #2e3846;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --text-muted: #586069;
+            --accent-blue: #58a6ff;
+            --accent-green: #3fb950;
+            --accent-red: #f85149;
+            --accent-purple: #bc8cff;
+            --accent-orange: #d29922;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.5;
+            padding: 0;
+            margin: 0;
+            width: 100vw;
+            overflow-x: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 100%;
+            padding: 24px 32px;
+            box-sizing: border-box;
+        }
+
+        header {
+            margin-bottom: 24px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .header-title h1 {
+            font-size: 1.9rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #58a6ff, #bc8cff, #3fb950);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-title p {
+            color: var(--text-secondary);
+            font-size: 0.92rem;
+            margin-top: 4px;
+        }
+
+        .header-meta {
+            display: flex;
+            gap: 10px;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        .meta-pill {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            padding: 6px 12px;
+            border-radius: 20px;
+        }
+
+        /* Frozen Sticky Top Controls Bar */
+        .sticky-controls-bar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: rgba(15, 20, 28, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .control-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .control-select {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .control-select:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2);
+        }
+
+        .btn-group {
+            display: inline-flex;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .btn-toggle {
+            background: var(--bg-card);
+            border: none;
+            color: var(--text-secondary);
+            padding: 7px 13px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+
+        .btn-toggle:not(:last-child) {
+            border-right: 1px solid var(--border-color);
+        }
+
+        .btn-toggle:hover {
+            background: rgba(88, 166, 255, 0.1);
+            color: var(--text-primary);
+        }
+
+        .btn-toggle.active {
+            background: var(--accent-blue);
+            color: #0f141c;
+            font-weight: 600;
+        }
+
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .checkbox-container input[type="checkbox"] {
+            accent-color: var(--accent-blue);
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+        }
+
+        .controls-divider {
+            width: 1px;
+            height: 22px;
+            background: var(--border-color);
+            margin: 0 4px;
+        }
+
+        /* Engine Multi-Select Checkbox Pills */
+        .engine-pills-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            border-top: 1px solid rgba(46, 56, 70, 0.6);
+            padding-top: 10px;
+        }
+
+        .engine-pills-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .engine-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.15s ease;
+        }
+
+        .engine-pill input[type="checkbox"] {
+            display: none;
+        }
+
+        .engine-pill .pill-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--pill-color, var(--accent-blue));
+            opacity: 0.35;
+            transition: opacity 0.15s, transform 0.15s;
+        }
+
+        .engine-pill.active {
+            background: rgba(88, 166, 255, 0.12);
+            border-color: var(--pill-color, var(--accent-blue));
+            color: var(--text-primary);
+        }
+
+        .engine-pill.active .pill-dot {
+            opacity: 1;
+            transform: scale(1.25);
+        }
+
+        .engine-pill:hover {
+            border-color: var(--pill-color, var(--accent-blue));
+            color: var(--text-primary);
+        }
+
+        .baseline-status-note {
+            background: rgba(88, 166, 255, 0.08);
+            border: 1px solid rgba(88, 166, 255, 0.25);
+            border-radius: 8px;
+            padding: 9px 14px;
+            margin-bottom: 20px;
+            font-size: 0.82rem;
+            color: var(--accent-blue);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Stat Cards */
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        .stat-card-title {
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-card-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-top: 6px;
+            color: var(--text-primary);
+        }
+
+        .stat-card-subtitle {
+            font-size: 0.78rem;
+            color: var(--accent-green);
+            margin-top: 4px;
+        }
+
+        .engine-legend {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 25px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        /* Charts Grid */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 24px;
+            margin-bottom: 25px;
+        }
+
+        @media (min-width: 1100px) {
+            .charts-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 380px;
+            width: 100%;
+        }
+
+        .chart-card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 14px;
+            color: var(--text-primary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Table Section - Full Width Responsive */
+        .table-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 30px;
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .table-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .table-header-row h2 {
+            font-size: 1.2rem;
+            color: var(--text-primary);
+        }
+
+        .table-stats-count {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.86rem;
+            text-align: left;
+        }
+
+        th {
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            font-weight: 600;
+            padding: 10px 12px;
+            border-bottom: 2px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        th.sortable {
+            cursor: pointer;
+            user-select: none;
+            transition: color 0.15s, background 0.15s;
+        }
+
+        th.sortable:hover {
+            color: var(--accent-blue);
+            background: rgba(88, 166, 255, 0.08);
+        }
+
+        .sort-icon {
+            display: inline-block;
+            margin-left: 4px;
+            font-size: 0.72rem;
+            opacity: 0.4;
+        }
+
+        th.sortable.asc .sort-icon {
+            opacity: 1;
+            color: var(--accent-blue);
+        }
+
+        th.sortable.desc .sort-icon {
+            opacity: 1;
+            color: var(--accent-blue);
+        }
+
+        td {
+            padding: 9px 12px;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+
+        tr:hover td {
+            background: rgba(88, 166, 255, 0.04);
+        }
+
+        tr.row-is-baseline td {
+            background: rgba(188, 140, 255, 0.04);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 12px;
+            font-size: 0.70rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .badge-engine {
+            background: rgba(224, 108, 117, 0.2);
+            color: #e06c75;
+            border: 1px solid rgba(224, 108, 117, 0.4);
+        }
+
+        .badge-runtime {
+            background: rgba(97, 175, 239, 0.2);
+            color: #61afef;
+            border: 1px solid rgba(97, 175, 239, 0.4);
+        }
+
+        .badge-pass {
+            background: rgba(63, 185, 80, 0.15);
+            color: var(--accent-green);
+            border: 1px solid rgba(63, 185, 80, 0.3);
+        }
+
+        .badge-fail {
+            background: rgba(248, 81, 73, 0.15);
+            color: var(--accent-red);
+            border: 1px solid rgba(248, 81, 73, 0.3);
+        }
+
+        .badge-baseline {
+            background: rgba(188, 140, 255, 0.18);
+            color: var(--accent-purple);
+            border: 1px solid rgba(188, 140, 255, 0.35);
+            font-weight: 600;
+        }
+
+        .speedup-faster {
+            color: var(--accent-green);
+            font-weight: 600;
+        }
+
+        .speedup-slower {
+            color: var(--accent-orange);
+        }
+
+        .matrix-engine-header {
+            height: 1px;
+            vertical-align: top !important;
+            padding: 8px 6px 8px 6px !important;
+            text-align: center;
+            white-space: normal !important;
+            min-width: 110px;
+        }
+
+        .matrix-header-box {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            height: 100%;
+            min-height: 64px;
+        }
+
+        .matrix-header-title {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 36px;
+            width: 100%;
+            line-height: 1.25;
+        }
+
+        .matrix-header-badges {
+            margin-top: auto;
+            padding-top: 6px;
+            display: flex;
+            gap: 4px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+
+        .eng-header-main {
+            font-weight: 700;
+            font-size: 0.88rem;
+        }
+
+        .eng-header-sub {
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+            font-weight: 400;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .matrix-cell-best {
+            font-weight: 700;
+            color: var(--accent-green) !important;
+            background: rgba(63, 185, 80, 0.08);
+            border-radius: 6px;
+            padding: 3px 6px;
+        }
+
+        .empty-results {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        footer {
+            text-align: center;
+            padding: 28px 20px 24px;
+            color: var(--text-muted);
+            font-size: 0.82rem;
+            border-top: 1px solid var(--border-color);
+            margin-top: 20px;
+        }
+
+        .footer-brand {
+            margin-bottom: 10px;
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+        }
+
+        .footer-brand a {
+            color: var(--accent-blue);
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .footer-brand a:hover {
+            text-decoration: underline;
+        }
+
+        .footer-disclaimer {
+            max-width: 860px;
+            margin: 0 auto 10px;
+            font-size: 0.74rem;
+            line-height: 1.6;
+            color: var(--text-muted);
+            opacity: 0.85;
+        }
+
+        .footer-copyright {
+            font-size: 0.73rem;
+            color: var(--text-muted);
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-title">
+                <h1>JavaScript Engines Benchmark Suite</h1>
+                <p>Automated High-Precision Performance & Mathematical Parity Report</p>
+            </div>
+            <div class="header-meta">
+                <div class="meta-pill" id="generated-at">Generated: Loading...</div>
+                <div class="meta-pill" id="iterations-meta">5 Iterations / 2 Warmups</div>
+            </div>
+        </header>
+
+        <!-- Frozen Sticky Controls Bar at Top -->
+        <div class="sticky-controls-bar">
+            <div class="controls-row">
+                <div class="control-item">
+                    <label for="baseline-select" class="control-label">Baseline Engine:</label>
+                    <select id="baseline-select" class="control-select"></select>
+                    <label class="checkbox-container" style="margin-left: 8px;">
+                        <input type="checkbox" id="always-show-baseline">
+                        <span>Always show baseline</span>
+                    </label>
+                </div>
+
+                <div class="control-item">
+                    <span class="control-label">Table View:</span>
+                    <div class="btn-group" id="view-mode">
+                        <button class="btn-toggle active" data-view="matrix">Comparison Matrix</button>
+                        <button class="btn-toggle" data-view="flat">Detailed List</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Engine Multi-Select Checkboxes Row -->
+            <div class="engine-pills-row">
+                <span class="control-label">Compare Engines:</span>
+                <span class="control-label" style="font-size: 0.76rem; opacity: 0.85; margin-left: 2px;">Show:</span>
+                <div class="btn-group">
+                    <button id="btn-select-all" class="btn-toggle">All</button>
+                    <button id="btn-select-engines" class="btn-toggle">Engines</button>
+                    <button id="btn-select-runtimes" class="btn-toggle">Runtimes</button>
+                </div>
+                <div class="engine-pills-container" id="engine-pills-container"></div>
+            </div>
+        </div>
+
+        <div id="baseline-status-note" class="baseline-status-note" style="display: none;"></div>
+
+        <div class="stat-cards">
+            <div class="card">
+                <div class="stat-card-title">Active Engines</div>
+                <div class="stat-card-value" id="card-engine-count">-</div>
+                <div class="stat-card-subtitle" id="card-engine-list">-</div>
+            </div>
+            <div class="card">
+                <div class="stat-card-title">Benchmarks Evaluated</div>
+                <div class="stat-card-value" id="card-bench-count">-</div>
+                <div class="stat-card-subtitle">Covering JIT, Stack, Heap, Strings</div>
+            </div>
+            <div class="card">
+                <div class="stat-card-title">Expected Checksum Validation</div>
+                <div class="stat-card-value" id="card-parity" style="color: var(--accent-green);">-</div>
+                <div class="stat-card-subtitle" id="card-parity-sub">Every measured iteration matches frozen expected.json</div>
+            </div>
+            <div class="card">
+                <div class="stat-card-title">Smallest Sum of Verified Kernel Means</div>
+                <div class="stat-card-value" id="card-fastest">-</div>
+                <div class="stat-card-subtitle" id="card-fastest-sub">-</div>
+            </div>
+        </div>
+
+        <div class="engine-legend" id="engine-legend"></div>
+
+        <div class="table-section">
+            <h2>Empty-script whole-process wall time (ms)</h2>
+            <p>Includes launch, empty-file evaluation and shutdown; measured separately and never subtracted.</p>
+            <table><thead><tr><th>Engine</th><th>Mean</th><th>Median</th><th>Stddev</th><th>Script clock</th></tr></thead>
+                <tbody id="startup-tbody"></tbody></table>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h2>Execution Time by Benchmark (Lower is Better)</h2>
+                <div class="chart-container">
+                    <canvas id="timeChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h2 id="speedup-chart-title">Relative Speedup vs Baseline (Higher is Better)</h2>
+                <div class="chart-container">
+                    <canvas id="speedupChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Section -->
+        <div class="table-section">
+            <div class="table-header-row">
+                <h2>Benchmark Execution Summary</h2>
+                <span class="table-stats-count" id="table-stats-count">Showing results</span>
+            </div>
+
+            <!-- Matrix Comparison View (Default) -->
+            <table id="matrix-table">
+                <thead id="matrix-thead"></thead>
+                <tbody id="matrix-tbody"></tbody>
+            </table>
+
+            <!-- Flat Detailed View -->
+            <table id="summary-table" style="display: none;">
+                <thead>
+                    <tr>
+                        <th class="sortable" data-col="benchmark">Benchmark <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="category">Category <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="author">Author / Origin <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="target">Target <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="type">Type <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="backend">VM Backend <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="mean">Mean (ms) <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="median">Median (ms) <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="stddev">StdDev <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="speedup">Relative vs Baseline <span class="sort-icon">↕</span></th>
+                        <th class="sortable" data-col="checksum">Checksum Status <span class="sort-icon">↕</span></th>
+                    </tr>
+                </thead>
+                <tbody id="summary-tbody"></tbody>
+            </table>
+
+            <div id="empty-state" class="empty-results" style="display: none;">
+                No engines selected. Check at least one engine in the top bar to compare results.
+            </div>
+        </div>
+
+        <footer>
+            <div class="footer-brand">
+                Made by <a href="https://github.com/NoClip/js-engines-benchmark" target="_blank" rel="noopener noreferrer">js-engines-benchmark</a>
+                &bull;
+                <a href="https://github.com/NoClip/js-engines-benchmark" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+            </div>
+            <div class="footer-disclaimer">
+                All product names, logos, brands, and engine/runtime designations (including Google V8, Mozilla SpiderMonkey, Apple WebKit / JavaScriptCore, Node.js, Bun, Deno, and QuickJS) are trademarks or registered trademarks of their respective holders and companies. Their reference in this benchmark suite is strictly for informational, interoperability, and performance evaluation purposes under fair use. Benchmark authors and contributors retain full copyright over their respective test workloads.
+            </div>
+            <div class="footer-copyright">
+                &copy; 2026 js-engines-benchmark Contributors. Released under the MIT License.
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const reportData = {"timestamp": 1797298154599.797, "config": {"iterations": 5, "warmup": 2, "baseline": "v8_turbofan", "timing": "in-script; whole-process wall_samples/wall_stats reported separately; startup not subtracted"}, "engines": [{"id": "r8", "name": "R8 (Rust V8)", "type": "engine", "engine_backend": "Rust V8", "command": "/Volumes/Data/Home/Work/r8/target/release/r8", "args": ["{file}"], "env": ["R8_PATH", "R8_BIN"], "paths": ["bin/r8", "../r8/target/release/r8", "~/.cargo/bin/r8"], "enabled": "auto", "version_args": ["--version"], "description": "JavaScript & WebAssembly Engine based on Google V8 12.8", "color": "#e06c75", "install": {"strategy": "archive", "github_repo": "NoClip/r8", "binary_name": {"windows": "r8.exe", "linux": "r8", "darwin": "r8"}, "downloads": {"windows_x64": "https://github.com/NoClip/r8/releases/latest/download/r8-windows-x64.zip", "linux_x64": "https://github.com/NoClip/r8/releases/latest/download/r8-linux-x64.tar.gz", "darwin_arm64": "https://github.com/NoClip/r8/releases/latest/download/r8-macos-arm64.tar.gz"}}, "clocks": ["performance.now"]}, {"id": "v8_turbofan", "name": "Node (V8 / TurboFan JIT)", "type": "runtime", "engine_backend": "Google V8 C++", "command": "/opt/homebrew/bin/node", "args": ["{file}"], "enabled": "auto", "version_args": ["-v"], "description": "Official Google V8 C++ Engine embedded in Node.js with full TurboFan optimizing JIT", "color": "#61afef", "clocks": ["performance.now"]}, {"id": "v8_jitless", "name": "Node (V8 / Jitless Interpreter)", "type": "runtime", "engine_backend": "Google V8 C++", "command": "/opt/homebrew/bin/node", "args": ["--jitless", "{file}"], "enabled": "auto", "version_args": ["-v"], "description": "Official Google V8 running in pure bytecode interpreter mode (--jitless)", "color": "#e5c07b", "clocks": ["performance.now"]}], "startup": {"r8": {"samples": [4.7015417367219925, 3.965540789067745, 3.6776247434318066, 3.546792082488537, 3.4267501905560493], "stats": {"mean": 3.863649908453226, "median": 3.6776247434318066, "std_dev": 0.5094924128058549, "min": 3.4267501905560493, "max": 4.7015417367219925}, "measurements": [{"wall_duration_ms": 4.7015417367219925, "success": true, "error": null}, {"wall_duration_ms": 3.965540789067745, "success": true, "error": null}, {"wall_duration_ms": 3.6776247434318066, "success": true, "error": null}, {"wall_duration_ms": 3.546792082488537, "success": true, "error": null}, {"wall_duration_ms": 3.4267501905560493, "success": true, "error": null}], "warmup_results": [{"wall_duration_ms": 364.02108427137136, "success": true, "error": null}, {"wall_duration_ms": 8.013916201889515, "success": true, "error": null}], "successful_iterations": 5, "failed_iterations": 0, "error": null}, "v8_turbofan": {"samples": [47.527624759823084, 46.99016595259309, 46.3769999332726, 47.50049998983741, 47.006791923195124], "stats": {"mean": 47.08041651174426, "median": 47.006791923195124, "std_dev": 0.4703259433763656, "min": 46.3769999332726, "max": 47.527624759823084}, "measurements": [{"wall_duration_ms": 47.527624759823084, "success": true, "error": null}, {"wall_duration_ms": 46.99016595259309, "success": true, "error": null}, {"wall_duration_ms": 46.3769999332726, "success": true, "error": null}, {"wall_duration_ms": 47.50049998983741, "success": true, "error": null}, {"wall_duration_ms": 47.006791923195124, "success": true, "error": null}], "warmup_results": [{"wall_duration_ms": 150.11291578412056, "success": true, "error": null}, {"wall_duration_ms": 46.53616715222597, "success": true, "error": null}], "successful_iterations": 5, "failed_iterations": 0, "error": null}, "v8_jitless": {"samples": [46.00449977442622, 49.2595830000937, 46.30958382040262, 46.513999812304974, 47.31320822611451], "stats": {"mean": 47.080174926668406, "median": 46.513999812304974, "std_dev": 1.3110650265617738, "min": 46.00449977442622, "max": 49.2595830000937}, "measurements": [{"wall_duration_ms": 46.00449977442622, "success": true, "error": null}, {"wall_duration_ms": 49.2595830000937, "success": true, "error": null}, {"wall_duration_ms": 46.30958382040262, "success": true, "error": null}, {"wall_duration_ms": 46.513999812304974, "success": true, "error": null}, {"wall_duration_ms": 47.31320822611451, "success": true, "error": null}], "warmup_results": [{"wall_duration_ms": 47.90154192596674, "success": true, "error": null}, {"wall_duration_ms": 47.18699958175421, "success": true, "error": null}], "successful_iterations": 5, "failed_iterations": 0, "error": null}}, "benchmarks": [{"id": "01_arithmetic_loop", "name": "01_arithmetic_loop", "category": "Compute & JIT", "author": "Google V8 Team & WebKit Authors"}, {"id": "02_recursive_fibonacci", "name": "02_recursive_fibonacci", "category": "Call Stack & Recursion", "author": "Computer Language Benchmarks Game (CLBG)"}, {"id": "03_object_shape_transitions", "name": "03_object_shape_transitions", "category": "Objects & Shapes", "author": "Google V8 Team (Lars Bak et al.)"}, {"id": "04_typedarray_throughput", "name": "04_typedarray_throughput", "category": "Memory & TypedArrays", "author": "Khronos Group & Google V8 Team"}, {"id": "05_array_dynamic_ops", "name": "05_array_dynamic_ops", "category": "Arrays & Collections", "author": "Mozilla Kraken & Google Octane"}, {"id": "06_string_slicing_concat", "name": "06_string_slicing_concat", "category": "Strings & Slicing", "author": "Apple WebKit SunSpider Team"}, {"id": "07_crypto_hash", "name": "07_crypto_hash", "category": "Cryptography & Bitwise", "author": "Glenn Fowler, Landon Curt Noll, Phong Vo"}, {"id": "08_prime_sieve", "name": "08_prime_sieve", "category": "Algorithms & Memory", "author": "Eratosthenes of Cyrene / CLBG"}, {"id": "09_websocket_broadcast", "name": "09_websocket_broadcast", "category": "WebSockets & I/O", "author": "Jarred Sumner & Oven Team (Bun)"}, {"id": "10_postgres_row_decode", "name": "10_postgres_row_decode", "category": "Database & Protocol", "author": "Jarred Sumner & Oven Team (Bun)"}, {"id": "11_express_pipeline", "name": "11_express_pipeline", "category": "HTTP & Routing", "author": "Jarred Sumner & Oven Team (Bun)"}, {"id": "12_package_resolver", "name": "12_package_resolver", "category": "Graphs & Resolution", "author": "Jarred Sumner & Oven Team (Bun)"}], "results": {"01_arithmetic_loop": {"r8": {"mean": 2529.1896582, "median": 2518.526791, "std_dev": 40.67822398637726, "min": 2486.529375, "max": 2595.2564169999996, "checksum": 93250007, "samples": [2595.2564169999996, 2518.526791, 2511.880333, 2486.529375, 2533.7553749999997], "wall_samples": [2651.5909577719867, 2573.860750067979, 2569.6451659314334, 2542.257791850716, 2589.562166016549], "wall_stats": {"mean": 2585.383366327733, "median": 2573.860750067979, "std_dev": 40.74673098189855, "min": 2542.257791850716, "max": 2651.5909577719867}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [93250007, 93250007, 93250007, 93250007, 93250007], "expected_checksum": 93250007, "measurements": [{"success": true, "duration_ms": 2595.2564169999996, "wall_duration_ms": 2651.5909577719867, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 2518.526791, "wall_duration_ms": 2573.860750067979, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 2511.880333, "wall_duration_ms": 2569.6451659314334, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 2486.529375, "wall_duration_ms": 2542.257791850716, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 2533.7553749999997, "wall_duration_ms": 2589.562166016549, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "warmup_results": [{"success": true, "duration_ms": 2528.2600410000005, "wall_duration_ms": 2583.7163338437676, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 2521.9700829999997, "wall_duration_ms": 2578.204166609794, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.006231795052972513, "label": "160.47x slower"}, "v8_jitless": {"speedup": 0.01976624870259008, "label": "50.59x slower"}}}, "v8_turbofan": {"mean": 15.7613916, "median": 15.768208, "std_dev": 0.015952647031135643, "min": 15.734458, "max": 15.774417, "checksum": 93250007, "samples": [15.774417, 15.734458, 15.768208, 15.770000000000001, 15.759875000000001], "wall_samples": [64.70620771870017, 64.69995807856321, 64.64087497442961, 64.2775408923626, 65.29475003480911], "wall_stats": {"mean": 64.72386633977294, "median": 64.69995807856321, "std_dev": 0.3649950673769487, "min": 64.2775408923626, "max": 65.29475003480911}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [93250007, 93250007, 93250007, 93250007, 93250007], "expected_checksum": 93250007, "measurements": [{"success": true, "duration_ms": 15.774417, "wall_duration_ms": 64.70620771870017, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 15.734458, "wall_duration_ms": 64.69995807856321, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 15.768208, "wall_duration_ms": 64.64087497442961, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 15.770000000000001, "wall_duration_ms": 64.2775408923626, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 15.759875000000001, "wall_duration_ms": 65.29475003480911, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "warmup_results": [{"success": true, "duration_ms": 18.038625, "wall_duration_ms": 74.48845822364092, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 15.753499999999999, "wall_duration_ms": 64.38879203051329, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 160.46740810627406, "label": "160.47x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 3.1718386972886328, "label": "3.17x faster"}}}, "v8_jitless": {"mean": 49.9925918, "median": 49.986542, "std_dev": 0.23050771371192744, "min": 49.713125, "max": 50.278458, "checksum": 93250007, "samples": [50.278458, 49.986542, 49.830125, 49.713125, 50.154709], "wall_samples": [101.87420761212707, 101.08691593632102, 101.34524991735816, 100.56083276867867, 101.3570842333138], "wall_stats": {"mean": 101.24485809355974, "median": 101.34524991735816, "std_dev": 0.4773862197850069, "min": 100.56083276867867, "max": 101.87420761212707}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [93250007, 93250007, 93250007, 93250007, 93250007], "expected_checksum": 93250007, "measurements": [{"success": true, "duration_ms": 50.278458, "wall_duration_ms": 101.87420761212707, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 49.986542, "wall_duration_ms": 101.08691593632102, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 49.830125, "wall_duration_ms": 101.34524991735816, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 49.713125, "wall_duration_ms": 100.56083276867867, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 50.154709, "wall_duration_ms": 101.3570842333138, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "warmup_results": [{"success": true, "duration_ms": 49.822709, "wall_duration_ms": 103.0759159475565, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}, {"success": true, "duration_ms": 50.192417, "wall_duration_ms": 100.95858294516802, "checksum": 93250007, "clock": "performance.now", "category": "Compute & JIT", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 50.59128897173921, "label": "50.59x faster"}, "v8_turbofan": {"speedup": 0.3152745443375872, "label": "3.17x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "02_recursive_fibonacci": {"r8": {"mean": 1264.3420834, "median": 1266.1601669999998, "std_dev": 6.09423167557116, "min": 1255.155, "max": 1271.305208, "checksum": 514229, "samples": [1255.155, 1267.0232500000002, 1266.1601669999998, 1262.066792, 1271.305208], "wall_samples": [1261.2364999949932, 1273.086833767593, 1272.417957894504, 1268.3157077990472, 1277.4789999239147], "wall_stats": {"mean": 1270.5071998760104, "median": 1272.417957894504, "std_dev": 6.116780544843044, "min": 1261.2364999949932, "max": 1277.4789999239147}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [514229, 514229, 514229, 514229, 514229], "expected_checksum": 514229, "measurements": [{"success": true, "duration_ms": 1255.155, "wall_duration_ms": 1261.2364999949932, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 1267.0232500000002, "wall_duration_ms": 1273.086833767593, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 1266.1601669999998, "wall_duration_ms": 1272.417957894504, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 1262.066792, "wall_duration_ms": 1268.3157077990472, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 1271.305208, "wall_duration_ms": 1277.4789999239147, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "warmup_results": [{"success": true, "duration_ms": 1255.742209, "wall_duration_ms": 1262.0075419545174, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 1270.453083, "wall_duration_ms": 1276.6925832256675, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.002263265327928418, "label": "441.84x slower"}, "v8_jitless": {"speedup": 0.019779806690250045, "label": "50.56x slower"}}}, "v8_turbofan": {"mean": 2.8615416000000002, "median": 2.8584169999999993, "std_dev": 0.012678575819074328, "min": 2.846083, "max": 2.8753330000000012, "checksum": 514229, "samples": [2.873750000000001, 2.846083, 2.8584169999999993, 2.8753330000000012, 2.854125], "wall_samples": [51.07837496325374, 51.19908368214965, 51.50499986484647, 51.73929175361991, 50.56941695511341], "wall_stats": {"mean": 51.218233443796635, "median": 51.19908368214965, "std_dev": 0.445709178281015, "min": 50.56941695511341, "max": 51.73929175361991}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [514229, 514229, 514229, 514229, 514229], "expected_checksum": 514229, "measurements": [{"success": true, "duration_ms": 2.873750000000001, "wall_duration_ms": 51.07837496325374, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 2.846083, "wall_duration_ms": 51.19908368214965, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 2.8584169999999993, "wall_duration_ms": 51.50499986484647, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 2.8753330000000012, "wall_duration_ms": 51.73929175361991, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 2.854125, "wall_duration_ms": 50.56941695511341, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "warmup_results": [{"success": true, "duration_ms": 4.067375, "wall_duration_ms": 53.13199991360307, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 2.865584, "wall_duration_ms": 50.83395820111036, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 441.83949078356926, "label": "441.84x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 8.739499715817516, "label": "8.74x faster"}}}, "v8_jitless": {"mean": 25.008442000000002, "median": 24.427625000000003, "std_dev": 1.0725108021374437, "min": 24.095709000000003, "max": 26.511792000000003, "checksum": 514229, "samples": [24.427625000000003, 26.511792000000003, 25.768584, 24.095709000000003, 24.238499999999995], "wall_samples": [74.46295907720923, 77.84549985080957, 75.30033309012651, 75.30733430758119, 75.61341626569629], "wall_stats": {"mean": 75.70590851828456, "median": 75.30733430758119, "std_dev": 1.2703033131340997, "min": 74.46295907720923, "max": 77.84549985080957}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [514229, 514229, 514229, 514229, 514229], "expected_checksum": 514229, "measurements": [{"success": true, "duration_ms": 24.427625000000003, "wall_duration_ms": 74.46295907720923, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 26.511792000000003, "wall_duration_ms": 77.84549985080957, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 25.768584, "wall_duration_ms": 75.30033309012651, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 24.095709000000003, "wall_duration_ms": 75.30733430758119, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 24.238499999999995, "wall_duration_ms": 75.61341626569629, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "warmup_results": [{"success": true, "duration_ms": 26.279625000000003, "wall_duration_ms": 77.15687528252602, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}, {"success": true, "duration_ms": 24.14425, "wall_duration_ms": 73.94099980592728, "checksum": 514229, "clock": "performance.now", "category": "Call Stack & Recursion", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 50.55661137946938, "label": "50.56x faster"}, "v8_turbofan": {"speedup": 0.11442302563270434, "label": "8.74x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "03_object_shape_transitions": {"r8": {"mean": 3199.2238, "median": 3204.3814580000003, "std_dev": 24.166303297377354, "min": 3163.12825, "max": 3228.11125, "checksum": 99206257, "samples": [3209.467583, 3163.12825, 3191.0304589999996, 3228.11125, 3204.3814580000003], "wall_samples": [3284.030749928206, 3238.4193330071867, 3264.5547920838, 3304.463916923851, 3280.052916146815], "wall_stats": {"mean": 3274.3043416179717, "median": 3280.052916146815, "std_dev": 24.596934105074162, "min": 3238.4193330071867, "max": 3304.463916923851}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [99206257, 99206257, 99206257, 99206257, 99206257], "expected_checksum": 99206257, "measurements": [{"success": true, "duration_ms": 3209.467583, "wall_duration_ms": 3284.030749928206, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 3163.12825, "wall_duration_ms": 3238.4193330071867, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 3191.0304589999996, "wall_duration_ms": 3264.5547920838, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 3228.11125, "wall_duration_ms": 3304.463916923851, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 3204.3814580000003, "wall_duration_ms": 3280.052916146815, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "warmup_results": [{"success": true, "duration_ms": 3258.841334, "wall_duration_ms": 3333.180249668658, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 3164.4957080000004, "wall_duration_ms": 3238.488999661058, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.03223719978577303, "label": "31.02x slower"}, "v8_jitless": {"speedup": 0.040064499332619366, "label": "24.96x slower"}}}, "v8_turbofan": {"mean": 103.1340168, "median": 103.346125, "std_dev": 0.6596905729478044, "min": 102.150875, "max": 103.914084, "checksum": 99206257, "samples": [102.88387499999999, 103.346125, 102.150875, 103.375125, 103.914084], "wall_samples": [158.63495878875256, 158.81045907735825, 158.47179107367992, 158.2704996690154, 160.38891673088074], "wall_stats": {"mean": 158.91532506793737, "median": 158.63495878875256, "std_dev": 0.8475843195129775, "min": 158.2704996690154, "max": 160.38891673088074}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [99206257, 99206257, 99206257, 99206257, 99206257], "expected_checksum": 99206257, "measurements": [{"success": true, "duration_ms": 102.88387499999999, "wall_duration_ms": 158.63495878875256, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 103.346125, "wall_duration_ms": 158.81045907735825, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 102.150875, "wall_duration_ms": 158.47179107367992, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 103.375125, "wall_duration_ms": 158.2704996690154, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 103.914084, "wall_duration_ms": 160.38891673088074, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "warmup_results": [{"success": true, "duration_ms": 104.824666, "wall_duration_ms": 161.9693748652935, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 105.689459, "wall_duration_ms": 160.71079205721617, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 31.020063983389818, "label": "31.02x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 1.2428033327603314, "label": "1.24x faster"}}}, "v8_jitless": {"mean": 128.1752998, "median": 128.038125, "std_dev": 3.3297635579312033, "min": 124.610916, "max": 133.456709, "checksum": 99206257, "samples": [128.038125, 124.610916, 133.456709, 126.270833, 128.49991599999998], "wall_samples": [183.88199992477894, 181.48808320984244, 190.0152498856187, 185.75779162347317, 185.21179165691137], "wall_stats": {"mean": 185.27098326012492, "median": 185.21179165691137, "std_dev": 3.1220249574029197, "min": 181.48808320984244, "max": 190.0152498856187}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [99206257, 99206257, 99206257, 99206257, 99206257], "expected_checksum": 99206257, "measurements": [{"success": true, "duration_ms": 128.038125, "wall_duration_ms": 183.88199992477894, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 124.610916, "wall_duration_ms": 181.48808320984244, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 133.456709, "wall_duration_ms": 190.0152498856187, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 126.270833, "wall_duration_ms": 185.75779162347317, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 128.49991599999998, "wall_duration_ms": 185.21179165691137, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "warmup_results": [{"success": true, "duration_ms": 126.00504199999999, "wall_duration_ms": 183.7034160271287, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}, {"success": true, "duration_ms": 132.94025, "wall_duration_ms": 190.8760410733521, "checksum": 99206257, "clock": "performance.now", "category": "Objects & Shapes", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 24.95975281502716, "label": "24.96x faster"}, "v8_turbofan": {"speedup": 0.8046325381015415, "label": "1.24x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "04_typedarray_throughput": {"r8": {"mean": 1756.634475, "median": 1753.66925, "std_dev": 10.740974540091681, "min": 1746.242958, "max": 1773.7496250000002, "checksum": 20570159, "samples": [1750.0273339999999, 1773.7496250000002, 1746.242958, 1759.483208, 1753.66925], "wall_samples": [1771.865834016353, 1795.1332498341799, 1768.0221246555448, 1781.4022498205304, 1775.5582076497376], "wall_stats": {"mean": 1778.396333195269, "median": 1775.5582076497376, "std_dev": 10.576938265627536, "min": 1768.0221246555448, "max": 1795.1332498341799}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [20570159, 20570159, 20570159, 20570159, 20570159], "expected_checksum": 20570159, "measurements": [{"success": true, "duration_ms": 1750.0273339999999, "wall_duration_ms": 1771.865834016353, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 1773.7496250000002, "wall_duration_ms": 1795.1332498341799, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 1746.242958, "wall_duration_ms": 1768.0221246555448, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 1759.483208, "wall_duration_ms": 1781.4022498205304, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 1753.66925, "wall_duration_ms": 1775.5582076497376, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "warmup_results": [{"success": true, "duration_ms": 1779.534208, "wall_duration_ms": 1801.4117502607405, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 1768.544834, "wall_duration_ms": 1790.491500403732, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.002471330980794966, "label": "404.64x slower"}, "v8_jitless": {"speedup": 0.013064845604831933, "label": "76.54x slower"}}}, "v8_turbofan": {"mean": 4.3412252, "median": 4.337042, "std_dev": 0.02007022563899039, "min": 4.323584, "max": 4.371665999999999, "checksum": 20570159, "samples": [4.349542, 4.324292, 4.371665999999999, 4.323584, 4.337042], "wall_samples": [52.926457952708006, 53.150624968111515, 52.18820786103606, 52.584916818886995, 52.195667289197445], "wall_stats": {"mean": 52.609174977988005, "median": 52.584916818886995, "std_dev": 0.4308790312775249, "min": 52.18820786103606, "max": 53.150624968111515}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [20570159, 20570159, 20570159, 20570159, 20570159], "expected_checksum": 20570159, "measurements": [{"success": true, "duration_ms": 4.349542, "wall_duration_ms": 52.926457952708006, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 4.324292, "wall_duration_ms": 53.150624968111515, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 4.371665999999999, "wall_duration_ms": 52.18820786103606, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 4.323584, "wall_duration_ms": 52.584916818886995, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 4.337042, "wall_duration_ms": 52.195667289197445, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "warmup_results": [{"success": true, "duration_ms": 4.456624999999999, "wall_duration_ms": 54.732125252485275, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 4.357749999999999, "wall_duration_ms": 53.240083158016205, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 404.640255704772, "label": "404.64x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 5.28656246628256, "label": "5.29x faster"}}}, "v8_jitless": {"mean": 22.9501582, "median": 22.901791999999997, "std_dev": 0.109206172610343, "min": 22.879875000000002, "max": 23.142958, "checksum": 20570159, "samples": [22.928958, 23.142958, 22.901791999999997, 22.897208, 22.879875000000002], "wall_samples": [73.28704092651606, 73.30308295786381, 73.37945839390159, 74.77999990805984, 72.51254096627235], "wall_stats": {"mean": 73.45242463052273, "median": 73.30308295786381, "std_dev": 0.8217080071842157, "min": 72.51254096627235, "max": 74.77999990805984}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [20570159, 20570159, 20570159, 20570159, 20570159], "expected_checksum": 20570159, "measurements": [{"success": true, "duration_ms": 22.928958, "wall_duration_ms": 73.28704092651606, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 23.142958, "wall_duration_ms": 73.30308295786381, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 22.901791999999997, "wall_duration_ms": 73.37945839390159, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 22.897208, "wall_duration_ms": 74.77999990805984, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 22.879875000000002, "wall_duration_ms": 72.51254096627235, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "warmup_results": [{"success": true, "duration_ms": 22.939124999999997, "wall_duration_ms": 74.37362475320697, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}, {"success": true, "duration_ms": 22.907667000000004, "wall_duration_ms": 73.21370812132955, "checksum": 20570159, "clock": "performance.now", "category": "Memory & TypedArrays", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 76.5412795716589, "label": "76.54x faster"}, "v8_turbofan": {"speedup": 0.1891588355151295, "label": "5.29x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "05_array_dynamic_ops": {"r8": {"mean": 1057.7390502, "median": 1058.1268750000002, "std_dev": 4.482574036871185, "min": 1050.8289169999998, "max": 1063.017458, "checksum": 12635643, "samples": [1058.1268750000002, 1056.975667, 1050.8289169999998, 1063.017458, 1059.7463340000002], "wall_samples": [1083.5998342372477, 1082.296541891992, 1076.5216248109937, 1088.7044593691826, 1085.362832993269], "wall_stats": {"mean": 1083.297058660537, "median": 1083.5998342372477, "std_dev": 4.486273975170391, "min": 1076.5216248109937, "max": 1088.7044593691826}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [12635643, 12635643, 12635643, 12635643, 12635643], "expected_checksum": 12635643, "measurements": [{"success": true, "duration_ms": 1058.1268750000002, "wall_duration_ms": 1083.5998342372477, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 1056.975667, "wall_duration_ms": 1082.296541891992, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 1050.8289169999998, "wall_duration_ms": 1076.5216248109937, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 1063.017458, "wall_duration_ms": 1088.7044593691826, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 1059.7463340000002, "wall_duration_ms": 1085.362832993269, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "warmup_results": [{"success": true, "duration_ms": 1075.8452499999999, "wall_duration_ms": 1101.9441662356257, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 1046.957459, "wall_duration_ms": 1073.2560423202813, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.004352853758334278, "label": "229.73x slower"}, "v8_jitless": {"speedup": 0.015111942588276013, "label": "66.17x slower"}}}, "v8_turbofan": {"mean": 4.604183399999999, "median": 4.627041999999999, "std_dev": 0.15631681819401277, "min": 4.422333999999999, "max": 4.793666999999999, "checksum": 12635643, "samples": [4.793666999999999, 4.627041999999999, 4.471082999999998, 4.422333999999999, 4.706790999999999], "wall_samples": [54.54850010573864, 52.70591704174876, 52.70441668108106, 52.94799990952015, 52.612250205129385], "wall_stats": {"mean": 53.1038167886436, "median": 52.70591704174876, "std_dev": 0.8171400043811777, "min": 52.612250205129385, "max": 54.54850010573864}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [12635643, 12635643, 12635643, 12635643, 12635643], "expected_checksum": 12635643, "measurements": [{"success": true, "duration_ms": 4.793666999999999, "wall_duration_ms": 54.54850010573864, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 4.627041999999999, "wall_duration_ms": 52.70591704174876, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 4.471082999999998, "wall_duration_ms": 52.70441668108106, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 4.422333999999999, "wall_duration_ms": 52.94799990952015, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 4.706790999999999, "wall_duration_ms": 52.612250205129385, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "warmup_results": [{"success": true, "duration_ms": 5.858916000000001, "wall_duration_ms": 54.686457850039005, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 4.656042000000001, "wall_duration_ms": 54.142292123287916, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 229.73434337997924, "label": "229.73x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 3.4717322077135337, "label": "3.47x faster"}}}, "v8_jitless": {"mean": 15.9844918, "median": 15.99225, "std_dev": 0.0338764540898239, "min": 15.927375000000001, "max": 16.015417, "checksum": 12635643, "samples": [15.985292, 15.927375000000001, 15.99225, 16.015417, 16.002125], "wall_samples": [66.16133311763406, 67.11329193785787, 66.4112907834351, 67.59412493556738, 67.16899992898107], "wall_stats": {"mean": 66.8898081406951, "median": 67.11329193785787, "std_dev": 0.5881347486338989, "min": 66.16133311763406, "max": 67.59412493556738}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [12635643, 12635643, 12635643, 12635643, 12635643], "expected_checksum": 12635643, "measurements": [{"success": true, "duration_ms": 15.985292, "wall_duration_ms": 66.16133311763406, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 15.927375000000001, "wall_duration_ms": 67.11329193785787, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 15.99225, "wall_duration_ms": 66.4112907834351, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 16.015417, "wall_duration_ms": 67.59412493556738, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 16.002125, "wall_duration_ms": 67.16899992898107, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "warmup_results": [{"success": true, "duration_ms": 16.688917, "wall_duration_ms": 67.02795764431357, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}, {"success": true, "duration_ms": 15.972125000000002, "wall_duration_ms": 65.48362504690886, "checksum": 12635643, "clock": "performance.now", "category": "Arrays & Collections", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 66.1728294796335, "label": "66.17x faster"}, "v8_turbofan": {"speedup": 0.288040649500036, "label": "3.47x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "06_string_slicing_concat": {"r8": {"mean": 2031.7377168, "median": 2031.4296250000004, "std_dev": 11.52396574711449, "min": 2013.2222909999998, "max": 2041.6380000000001, "checksum": 78814704, "samples": [2013.2222909999998, 2041.2224590000003, 2031.4296250000004, 2031.176209, 2041.6380000000001], "wall_samples": [2067.9736668244004, 2097.2035420127213, 2086.440875194967, 2087.164499796927, 2098.1473750434816], "wall_stats": {"mean": 2087.3859917744994, "median": 2087.164499796927, "std_dev": 12.144672973728154, "min": 2067.9736668244004, "max": 2098.1473750434816}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [78814704, 78814704, 78814704, 78814704, 78814704], "expected_checksum": 78814704, "measurements": [{"success": true, "duration_ms": 2013.2222909999998, "wall_duration_ms": 2067.9736668244004, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 2041.2224590000003, "wall_duration_ms": 2097.2035420127213, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 2031.4296250000004, "wall_duration_ms": 2086.440875194967, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 2031.176209, "wall_duration_ms": 2087.164499796927, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 2041.6380000000001, "wall_duration_ms": 2098.1473750434816, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 2039.798209, "wall_duration_ms": 2094.41241575405, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 2023.0817079999997, "wall_duration_ms": 2079.529915936291, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.017568889185273603, "label": "56.92x slower"}, "v8_jitless": {"speedup": 0.033317608390228806, "label": "30.01x slower"}}}, "v8_turbofan": {"mean": 35.6953748, "median": 35.686959, "std_dev": 0.06618498801994283, "min": 35.632291, "max": 35.786541, "checksum": 78814704, "samples": [35.632291, 35.686959, 35.735375000000005, 35.635708, 35.786541], "wall_samples": [84.27449967712164, 85.17612470313907, 85.97241574898362, 86.51649998500943, 86.02066617459059], "wall_stats": {"mean": 85.59204125776887, "median": 85.97241574898362, "std_dev": 0.8791942914407592, "min": 84.27449967712164, "max": 86.51649998500943}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [78814704, 78814704, 78814704, 78814704, 78814704], "expected_checksum": 78814704, "measurements": [{"success": true, "duration_ms": 35.632291, "wall_duration_ms": 84.27449967712164, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 35.686959, "wall_duration_ms": 85.17612470313907, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 35.735375000000005, "wall_duration_ms": 85.97241574898362, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 35.635708, "wall_duration_ms": 86.51649998500943, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 35.786541, "wall_duration_ms": 86.02066617459059, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 35.555667, "wall_duration_ms": 86.83616714552045, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 35.628833, "wall_duration_ms": 86.01712482050061, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 56.91879489104005, "label": "56.92x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 1.8963981182234286, "label": "1.90x faster"}}}, "v8_jitless": {"mean": 67.6926416, "median": 67.96350000000001, "std_dev": 0.5488735576312678, "min": 66.84375, "max": 68.15350000000001, "checksum": 78814704, "samples": [68.15350000000001, 66.84375, 68.060916, 67.96350000000001, 67.441542], "wall_samples": [119.85837481915951, 118.35120897740126, 119.36933407559991, 119.7490831837058, 120.81362493336201], "wall_stats": {"mean": 119.6283251978457, "median": 119.7490831837058, "std_dev": 0.8903009356890341, "min": 118.35120897740126, "max": 120.81362493336201}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [78814704, 78814704, 78814704, 78814704, 78814704], "expected_checksum": 78814704, "measurements": [{"success": true, "duration_ms": 68.15350000000001, "wall_duration_ms": 119.85837481915951, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 66.84375, "wall_duration_ms": 118.35120897740126, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 68.060916, "wall_duration_ms": 119.36933407559991, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 67.96350000000001, "wall_duration_ms": 119.7490831837058, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 67.441542, "wall_duration_ms": 120.81362493336201, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 68.74395799999999, "wall_duration_ms": 120.76887488365173, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}, {"success": true, "duration_ms": 68.12825, "wall_duration_ms": 120.53341697901487, "checksum": 78814704, "clock": "performance.now", "category": "Strings & Slicing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 30.0141591283387, "label": "30.01x faster"}, "v8_turbofan": {"speedup": 0.5273154357149508, "label": "1.90x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "07_crypto_hash": {"r8": {"mean": 4269.3737752, "median": 4245.688167, "std_dev": 43.55717191260638, "min": 4231.690791999999, "max": 4317.339958, "checksum": 70928648, "samples": [4235.966834, 4231.690791999999, 4316.183125, 4245.688167, 4317.339958], "wall_samples": [4327.688790857792, 4322.501041926444, 4405.980791896582, 4336.583124939352, 4409.760625101626], "wall_stats": {"mean": 4360.502874944359, "median": 4336.583124939352, "std_dev": 43.5534865089261, "min": 4322.501041926444, "max": 4409.760625101626}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [70928648, 70928648, 70928648, 70928648, 70928648], "expected_checksum": 70928648, "measurements": [{"success": true, "duration_ms": 4235.966834, "wall_duration_ms": 4327.688790857792, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 4231.690791999999, "wall_duration_ms": 4322.501041926444, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 4316.183125, "wall_duration_ms": 4405.980791896582, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 4245.688167, "wall_duration_ms": 4336.583124939352, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 4317.339958, "wall_duration_ms": 4409.760625101626, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "warmup_results": [{"success": true, "duration_ms": 4260.822875000001, "wall_duration_ms": 4351.098250132054, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 4288.325916000001, "wall_duration_ms": 4380.267542321235, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.0022187445510217134, "label": "450.71x slower"}, "v8_jitless": {"speedup": 0.017568677269650928, "label": "56.92x slower"}}}, "v8_turbofan": {"mean": 9.472649800000001, "median": 9.471290999999999, "std_dev": 0.0042308102888221335, "min": 9.468167000000001, "max": 9.478958000000002, "checksum": 70928648, "samples": [9.471290999999999, 9.478958000000002, 9.470208000000001, 9.468167000000001, 9.474625], "wall_samples": [57.95324966311455, 58.96833399310708, 58.81337495520711, 58.994249906390905, 59.12574985995889], "wall_stats": {"mean": 58.770991675555706, "median": 58.96833399310708, "std_dev": 0.470409379859335, "min": 57.95324966311455, "max": 59.12574985995889}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [70928648, 70928648, 70928648, 70928648, 70928648], "expected_checksum": 70928648, "measurements": [{"success": true, "duration_ms": 9.471290999999999, "wall_duration_ms": 57.95324966311455, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 9.478958000000002, "wall_duration_ms": 58.96833399310708, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 9.470208000000001, "wall_duration_ms": 58.81337495520711, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 9.468167000000001, "wall_duration_ms": 58.994249906390905, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 9.474625, "wall_duration_ms": 59.12574985995889, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "warmup_results": [{"success": true, "duration_ms": 9.4785, "wall_duration_ms": 60.20900001749396, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 9.476833000000001, "wall_duration_ms": 57.781875133514404, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 450.7053322292142, "label": "450.71x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 7.918296525645864, "label": "7.92x faster"}}}, "v8_jitless": {"mean": 75.00725, "median": 74.586125, "std_dev": 0.800179564353219, "min": 74.219375, "max": 76.03604200000001, "checksum": 70928648, "samples": [74.510666, 74.586125, 75.684042, 74.219375, 76.03604200000001], "wall_samples": [125.82591688260436, 126.93095812574029, 128.25116701424122, 126.38904200866818, 127.91775027289987], "wall_stats": {"mean": 127.06296686083078, "median": 126.93095812574029, "std_dev": 1.0178860382240258, "min": 125.82591688260436, "max": 128.25116701424122}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [70928648, 70928648, 70928648, 70928648, 70928648], "expected_checksum": 70928648, "measurements": [{"success": true, "duration_ms": 74.510666, "wall_duration_ms": 125.82591688260436, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 74.586125, "wall_duration_ms": 126.93095812574029, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 75.684042, "wall_duration_ms": 128.25116701424122, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 74.219375, "wall_duration_ms": 126.38904200866818, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 76.03604200000001, "wall_duration_ms": 127.91775027289987, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "warmup_results": [{"success": true, "duration_ms": 74.422792, "wall_duration_ms": 126.10975001007318, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}, {"success": true, "duration_ms": 75.833958, "wall_duration_ms": 126.5712920576334, "checksum": 70928648, "clock": "performance.now", "category": "Cryptography & Bitwise", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 56.919481452792894, "label": "56.92x faster"}, "v8_turbofan": {"speedup": 0.12628978932036572, "label": "7.92x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "08_prime_sieve": {"r8": {"mean": 3548.5911082, "median": 3561.8517089999996, "std_dev": 30.824571767037515, "min": 3502.4435, "max": 3575.384083, "checksum": 50399398, "samples": [3571.115541, 3532.160708, 3575.384083, 3561.8517089999996, 3502.4435], "wall_samples": [3639.3406251445413, 3599.7565831057727, 3643.450249917805, 3629.42420784384, 3569.2479996941984], "wall_stats": {"mean": 3616.2439331412315, "median": 3629.42420784384, "std_dev": 31.336125187349516, "min": 3569.2479996941984, "max": 3643.450249917805}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [50399398, 50399398, 50399398, 50399398, 50399398], "expected_checksum": 50399398, "measurements": [{"success": true, "duration_ms": 3571.115541, "wall_duration_ms": 3639.3406251445413, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3532.160708, "wall_duration_ms": 3599.7565831057727, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3575.384083, "wall_duration_ms": 3643.450249917805, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3561.8517089999996, "wall_duration_ms": 3629.42420784384, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3502.4435, "wall_duration_ms": 3569.2479996941984, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "warmup_results": [{"success": true, "duration_ms": 3579.8275839999997, "wall_duration_ms": 3647.831750102341, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3572.536084, "wall_duration_ms": 3640.7428341917694, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.0010044103395750034, "label": "995.61x slower"}, "v8_jitless": {"speedup": 0.011160753265847347, "label": "89.60x slower"}}}, "v8_turbofan": {"mean": 3.5642415999999995, "median": 3.5259169999999997, "std_dev": 0.12496724917673484, "min": 3.4793329999999987, "max": 3.782833, "checksum": 50399398, "samples": [3.543583, 3.5259169999999997, 3.782833, 3.4793329999999987, 3.4895419999999984], "wall_samples": [52.43337480351329, 52.934749983251095, 52.83020902425051, 52.25024977698922, 52.1509163081646], "wall_stats": {"mean": 52.51989997923374, "median": 52.43337480351329, "std_dev": 0.348116006660152, "min": 52.1509163081646, "max": 52.934749983251095}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [50399398, 50399398, 50399398, 50399398, 50399398], "expected_checksum": 50399398, "measurements": [{"success": true, "duration_ms": 3.543583, "wall_duration_ms": 52.43337480351329, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3.5259169999999997, "wall_duration_ms": 52.934749983251095, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3.782833, "wall_duration_ms": 52.83020902425051, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3.4793329999999987, "wall_duration_ms": 52.25024977698922, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3.4895419999999984, "wall_duration_ms": 52.1509163081646, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "warmup_results": [{"success": true, "duration_ms": 3.513584, "wall_duration_ms": 52.80212499201298, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 3.535041999999999, "wall_duration_ms": 53.5408747382462, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 995.6090261109124, "label": "995.61x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 11.111746689674462, "label": "11.11x faster"}}}, "v8_jitless": {"mean": 39.6049498, "median": 39.599290999999994, "std_dev": 0.3350339832311046, "min": 39.157916, "max": 39.951833, "checksum": 50399398, "samples": [39.951833, 39.906042, 39.599290999999994, 39.157916, 39.409667], "wall_samples": [91.49633394554257, 90.66474996507168, 90.85108386352658, 89.29712511599064, 90.65254218876362], "wall_stats": {"mean": 90.59236701577902, "median": 90.66474996507168, "std_dev": 0.8016549349898039, "min": 89.29712511599064, "max": 91.49633394554257}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [50399398, 50399398, 50399398, 50399398, 50399398], "expected_checksum": 50399398, "measurements": [{"success": true, "duration_ms": 39.951833, "wall_duration_ms": 91.49633394554257, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 39.906042, "wall_duration_ms": 90.66474996507168, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 39.599290999999994, "wall_duration_ms": 90.85108386352658, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 39.157916, "wall_duration_ms": 89.29712511599064, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 39.409667, "wall_duration_ms": 90.65254218876362, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "warmup_results": [{"success": true, "duration_ms": 40.552208, "wall_duration_ms": 91.95279097184539, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}, {"success": true, "duration_ms": 39.83225, "wall_duration_ms": 91.64750017225742, "checksum": 50399398, "clock": "performance.now", "category": "Algorithms & Memory", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 89.59968706234794, "label": "89.60x faster"}, "v8_turbofan": {"speedup": 0.08999485210810694, "label": "11.11x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "09_websocket_broadcast": {"r8": {"mean": 14502.9429502, "median": 14571.788375, "std_dev": 159.27259337428424, "min": 14247.144125, "max": 14629.446292, "checksum": 88084707, "samples": [14451.106708999998, 14571.788375, 14615.22925, 14629.446292, 14247.144125], "wall_samples": [14940.530125051737, 15060.561875347048, 15119.810833130032, 15120.146290864795, 14728.223375044763], "wall_stats": {"mean": 14993.854499887675, "median": 15060.561875347048, "std_dev": 165.58069915429485, "min": 14728.223375044763, "max": 15120.146290864795}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [88084707, 88084707, 88084707, 88084707, 88084707], "expected_checksum": 88084707, "measurements": [{"success": true, "duration_ms": 14451.106708999998, "wall_duration_ms": 14940.530125051737, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 14571.788375, "wall_duration_ms": 15060.561875347048, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 14615.22925, "wall_duration_ms": 15119.810833130032, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 14629.446292, "wall_duration_ms": 15120.146290864795, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 14247.144125, "wall_duration_ms": 14728.223375044763, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "warmup_results": [{"success": true, "duration_ms": 14582.185666, "wall_duration_ms": 15070.809124968946, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 14575.605708, "wall_duration_ms": 15066.092334222049, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.008589177412318386, "label": "116.43x slower"}, "v8_jitless": {"speedup": 0.0191356742388739, "label": "52.26x slower"}}}, "v8_turbofan": {"mean": 124.56835000000001, "median": 124.54866700000001, "std_dev": 0.037318226391400415, "min": 124.53466600000002, "max": 124.612375, "checksum": 88084707, "samples": [124.60516700000001, 124.540875, 124.53466600000002, 124.54866700000001, 124.612375], "wall_samples": [177.66387527808547, 177.66020772978663, 177.046500146389, 177.17483267188072, 177.0795825868845], "wall_stats": {"mean": 177.32499968260527, "median": 177.17483267188072, "std_dev": 0.3112646694381817, "min": 177.046500146389, "max": 177.66387527808547}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [88084707, 88084707, 88084707, 88084707, 88084707], "expected_checksum": 88084707, "measurements": [{"success": true, "duration_ms": 124.60516700000001, "wall_duration_ms": 177.66387527808547, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 124.540875, "wall_duration_ms": 177.66020772978663, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 124.53466600000002, "wall_duration_ms": 177.046500146389, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 124.54866700000001, "wall_duration_ms": 177.17483267188072, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 124.612375, "wall_duration_ms": 177.0795825868845, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "warmup_results": [{"success": true, "duration_ms": 124.61766700000001, "wall_duration_ms": 178.77524998039007, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 124.588625, "wall_duration_ms": 178.18679194897413, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 116.42558442975282, "label": "116.43x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 2.2278820567182596, "label": "2.23x faster"}}}, "v8_jitless": {"mean": 277.5235918, "median": 277.09308400000003, "std_dev": 1.212523320453345, "min": 276.699125, "max": 279.6655, "checksum": 88084707, "samples": [279.6655, 276.699125, 276.948458, 277.211792, 277.09308400000003], "wall_samples": [340.0464169681072, 337.396124843508, 337.12670812383294, 337.952374946326, 337.08545845001936], "wall_stats": {"mean": 337.9214166663587, "median": 337.396124843508, "std_dev": 1.2372251213615415, "min": 337.08545845001936, "max": 340.0464169681072}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [88084707, 88084707, 88084707, 88084707, 88084707], "expected_checksum": 88084707, "measurements": [{"success": true, "duration_ms": 279.6655, "wall_duration_ms": 340.0464169681072, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 276.699125, "wall_duration_ms": 337.396124843508, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 276.948458, "wall_duration_ms": 337.12670812383294, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 277.211792, "wall_duration_ms": 337.952374946326, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 277.09308400000003, "wall_duration_ms": 337.08545845001936, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "warmup_results": [{"success": true, "duration_ms": 280.930542, "wall_duration_ms": 341.3264169357717, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}, {"success": true, "duration_ms": 277.830291, "wall_duration_ms": 338.1182919256389, "checksum": 88084707, "clock": "performance.now", "category": "WebSockets & I/O", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 52.258414703178396, "label": "52.26x faster"}, "v8_turbofan": {"speedup": 0.44885679517210686, "label": "2.23x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "10_postgres_row_decode": {"r8": {"mean": 558.2033834, "median": 558.8602500000001, "std_dev": 2.04422453836039, "min": 555.7832500000001, "max": 560.157167, "checksum": 49791685, "samples": [559.923542, 560.157167, 555.7832500000001, 558.8602500000001, 556.292708], "wall_samples": [570.8148749545217, 570.8066248334944, 566.4038332179189, 569.6558752097189, 567.0573329553008], "wall_stats": {"mean": 568.9477082341909, "median": 569.6558752097189, "std_dev": 2.090944866762227, "min": 566.4038332179189, "max": 570.8148749545217}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [49791685, 49791685, 49791685, 49791685, 49791685], "expected_checksum": 49791685, "measurements": [{"success": true, "duration_ms": 559.923542, "wall_duration_ms": 570.8148749545217, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 560.157167, "wall_duration_ms": 570.8066248334944, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 555.7832500000001, "wall_duration_ms": 566.4038332179189, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 558.8602500000001, "wall_duration_ms": 569.6558752097189, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 556.292708, "wall_duration_ms": 567.0573329553008, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "warmup_results": [{"success": true, "duration_ms": 566.5813329999999, "wall_duration_ms": 577.3276253603399, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 556.5154170000001, "wall_duration_ms": 567.3262919299304, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.0013545095255329124, "label": "738.27x slower"}, "v8_jitless": {"speedup": 0.03017866587872065, "label": "33.14x slower"}}}, "v8_turbofan": {"mean": 0.7560918000000004, "median": 0.7569580000000009, "std_dev": 0.0025652033447656365, "min": 0.7532500000000013, "max": 0.7587919999999997, "checksum": 49791685, "samples": [0.7535000000000007, 0.7579589999999996, 0.7569580000000009, 0.7532500000000013, 0.7587919999999997], "wall_samples": [49.2810420691967, 49.28112495690584, 49.327374901622534, 48.2575842179358, 49.220040906220675], "wall_stats": {"mean": 49.07343341037631, "median": 49.2810420691967, "std_dev": 0.45766447244050223, "min": 48.2575842179358, "max": 49.327374901622534}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [49791685, 49791685, 49791685, 49791685, 49791685], "expected_checksum": 49791685, "measurements": [{"success": true, "duration_ms": 0.7535000000000007, "wall_duration_ms": 49.2810420691967, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 0.7579589999999996, "wall_duration_ms": 49.28112495690584, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 0.7569580000000009, "wall_duration_ms": 49.327374901622534, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 0.7532500000000013, "wall_duration_ms": 48.2575842179358, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 0.7587919999999997, "wall_duration_ms": 49.220040906220675, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "warmup_results": [{"success": true, "duration_ms": 0.7578329999999998, "wall_duration_ms": 50.56779179722071, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 0.763083, "wall_duration_ms": 51.02883279323578, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 738.2746161246554, "label": "738.27x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 22.28014296676672, "label": "22.28x faster"}}}, "v8_jitless": {"mean": 16.8458334, "median": 16.445625, "std_dev": 1.0510501574450661, "min": 15.62175, "max": 18.3495, "checksum": 49791685, "samples": [16.445625, 16.410167, 18.3495, 17.402124999999998, 15.62175], "wall_samples": [66.1870832554996, 66.41579093411565, 68.59133299440145, 66.59445911645889, 66.00020779296756], "wall_stats": {"mean": 66.75777481868863, "median": 66.41579093411565, "std_dev": 1.049423322399113, "min": 66.00020779296756, "max": 68.59133299440145}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [49791685, 49791685, 49791685, 49791685, 49791685], "expected_checksum": 49791685, "measurements": [{"success": true, "duration_ms": 16.445625, "wall_duration_ms": 66.1870832554996, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 16.410167, "wall_duration_ms": 66.41579093411565, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 18.3495, "wall_duration_ms": 68.59133299440145, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 17.402124999999998, "wall_duration_ms": 66.59445911645889, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 15.62175, "wall_duration_ms": 66.00020779296756, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "warmup_results": [{"success": true, "duration_ms": 17.43175, "wall_duration_ms": 66.89641671255231, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}, {"success": true, "duration_ms": 17.087417000000002, "wall_duration_ms": 69.1498750820756, "checksum": 49791685, "clock": "performance.now", "category": "Database & Protocol", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 33.135990968544185, "label": "33.14x faster"}, "v8_turbofan": {"speedup": 0.04488301540486566, "label": "22.28x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "11_express_pipeline": {"r8": {"mean": 1052.5485164, "median": 1052.638083, "std_dev": 3.938227213678724, "min": 1046.152125, "max": 1056.560541, "checksum": 66462476, "samples": [1056.560541, 1046.152125, 1052.603375, 1052.638083, 1054.788458], "wall_samples": [1082.5905837118626, 1071.955957915634, 1078.5356247797608, 1078.7074998952448, 1081.1427496373653], "wall_stats": {"mean": 1078.5864831879735, "median": 1078.7074998952448, "std_dev": 4.078860630554618, "min": 1071.955957915634, "max": 1082.5905837118626}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [66462476, 66462476, 66462476, 66462476, 66462476], "expected_checksum": 66462476, "measurements": [{"success": true, "duration_ms": 1056.560541, "wall_duration_ms": 1082.5905837118626, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 1046.152125, "wall_duration_ms": 1071.955957915634, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 1052.603375, "wall_duration_ms": 1078.5356247797608, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 1052.638083, "wall_duration_ms": 1078.7074998952448, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 1054.788458, "wall_duration_ms": 1081.1427496373653, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 1047.8741249999998, "wall_duration_ms": 1073.5142501071095, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 1051.236584, "wall_duration_ms": 1077.02162489295, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.01729356539521507, "label": "57.82x slower"}, "v8_jitless": {"speedup": 0.03329764951821085, "label": "30.03x slower"}}}, "v8_turbofan": {"mean": 18.2023166, "median": 18.162833, "std_dev": 0.06365536219596939, "min": 18.15575, "max": 18.299917, "checksum": 66462476, "samples": [18.234542, 18.299917, 18.15575, 18.158541, 18.162833], "wall_samples": [67.61291716247797, 67.25029181689024, 67.19004223123193, 67.59570818394423, 68.36487492546439], "wall_stats": {"mean": 67.60276686400175, "median": 67.59570818394423, "std_dev": 0.46785196168256643, "min": 67.19004223123193, "max": 68.36487492546439}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [66462476, 66462476, 66462476, 66462476, 66462476], "expected_checksum": 66462476, "measurements": [{"success": true, "duration_ms": 18.234542, "wall_duration_ms": 67.61291716247797, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 18.299917, "wall_duration_ms": 67.25029181689024, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 18.15575, "wall_duration_ms": 67.19004223123193, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 18.158541, "wall_duration_ms": 67.59570818394423, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 18.162833, "wall_duration_ms": 68.36487492546439, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 18.136000000000003, "wall_duration_ms": 68.3084586635232, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 18.235833, "wall_duration_ms": 67.29129189625382, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 57.8249757725893, "label": "57.82x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 1.9254357766747117, "label": "1.93x faster"}}}, "v8_jitless": {"mean": 35.0473916, "median": 35.053083, "std_dev": 0.14365631776848592, "min": 34.886624999999995, "max": 35.233, "checksum": 66462476, "samples": [35.233, 35.053083, 34.927833, 34.886624999999995, 35.136417], "wall_samples": [86.22908405959606, 85.88412497192621, 86.89570799469948, 87.3996252194047, 86.80266607552767], "wall_stats": {"mean": 86.64224166423082, "median": 86.80266607552767, "std_dev": 0.5935173012405408, "min": 85.88412497192621, "max": 87.3996252194047}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [66462476, 66462476, 66462476, 66462476, 66462476], "expected_checksum": 66462476, "measurements": [{"success": true, "duration_ms": 35.233, "wall_duration_ms": 86.22908405959606, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 35.053083, "wall_duration_ms": 85.88412497192621, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 34.927833, "wall_duration_ms": 86.89570799469948, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 34.886624999999995, "wall_duration_ms": 87.3996252194047, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 35.136417, "wall_duration_ms": 86.80266607552767, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "warmup_results": [{"success": true, "duration_ms": 34.869792000000004, "wall_duration_ms": 86.52337500825524, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}, {"success": true, "duration_ms": 35.452332999999996, "wall_duration_ms": 85.8932500705123, "checksum": 66462476, "clock": "performance.now", "category": "HTTP & Routing", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 30.032149850489873, "label": "30.03x faster"}, "v8_turbofan": {"speedup": 0.5193629473983451, "label": "1.93x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}, "12_package_resolver": {"r8": {"mean": 888.4492416, "median": 888.742708, "std_dev": 3.1628361022067604, "min": 883.258375, "max": 891.373, "checksum": 45126045, "samples": [883.258375, 891.373, 890.5511670000001, 888.3209579999999, 888.742708], "wall_samples": [918.2752906344831, 926.636042073369, 925.8431661874056, 923.5109998844564, 924.0273330360651], "wall_stats": {"mean": 923.6585663631558, "median": 924.0273330360651, "std_dev": 3.270139916449405, "min": 918.2752906344831, "max": 926.636042073369}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [45126045, 45126045, 45126045, 45126045, 45126045], "expected_checksum": 45126045, "measurements": [{"success": true, "duration_ms": 883.258375, "wall_duration_ms": 918.2752906344831, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 891.373, "wall_duration_ms": 926.636042073369, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 890.5511670000001, "wall_duration_ms": 925.8431661874056, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 888.3209579999999, "wall_duration_ms": 923.5109998844564, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 888.742708, "wall_duration_ms": 924.0273330360651, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "warmup_results": [{"success": true, "duration_ms": 881.68075, "wall_duration_ms": 916.5144157595932, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 888.247416, "wall_duration_ms": 923.1886672787368, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_turbofan": {"speedup": 0.007090538327946724, "label": "141.03x slower"}, "v8_jitless": {"speedup": 0.01912046024082058, "label": "52.30x slower"}}}, "v8_turbofan": {"mean": 6.2995833999999995, "median": 6.294166999999998, "std_dev": 0.016775742451528606, "min": 6.285124999999999, "max": 6.328333000000001, "checksum": 45126045, "samples": [6.298416999999999, 6.328333000000001, 6.285124999999999, 6.291875000000001, 6.294166999999998], "wall_samples": [55.73825025931001, 55.49608310684562, 55.448665749281645, 55.60625018551946, 56.09041592106223], "wall_stats": {"mean": 55.67593304440379, "median": 55.60625018551946, "std_dev": 0.2571631848704402, "min": 55.448665749281645, "max": 56.09041592106223}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [45126045, 45126045, 45126045, 45126045, 45126045], "expected_checksum": 45126045, "measurements": [{"success": true, "duration_ms": 6.298416999999999, "wall_duration_ms": 55.73825025931001, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 6.328333000000001, "wall_duration_ms": 55.49608310684562, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 6.285124999999999, "wall_duration_ms": 55.448665749281645, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 6.291875000000001, "wall_duration_ms": 55.60625018551946, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 6.294166999999998, "wall_duration_ms": 56.09041592106223, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "warmup_results": [{"success": true, "duration_ms": 6.336334000000001, "wall_duration_ms": 57.778624817728996, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 6.3622499999999995, "wall_duration_ms": 55.36383297294378, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 141.03301523081672, "label": "141.03x faster"}, "v8_turbofan": {"speedup": 1.0, "label": "1.00x (Base)"}, "v8_jitless": {"speedup": 2.6966161603638747, "label": "2.70x faster"}}}, "v8_jitless": {"mean": 16.9875584, "median": 16.984750000000002, "std_dev": 0.12547227808085698, "min": 16.8555, "max": 17.128208, "checksum": 45126045, "samples": [16.8555, 16.871250000000003, 17.098084, 17.128208, 16.984750000000002], "wall_samples": [68.22470901533961, 68.22558306157589, 68.96587507799268, 69.15795803070068, 69.73170815035701], "wall_stats": {"mean": 68.86116666719317, "median": 68.96587507799268, "std_dev": 0.6453557741638152, "min": 68.22470901533961, "max": 69.73170815035701}, "error": null, "clocks": ["performance.now"], "clock": "performance.now", "checksums": [45126045, 45126045, 45126045, 45126045, 45126045], "expected_checksum": 45126045, "measurements": [{"success": true, "duration_ms": 16.8555, "wall_duration_ms": 68.22470901533961, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 16.871250000000003, "wall_duration_ms": 68.22558306157589, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 17.098084, "wall_duration_ms": 68.96587507799268, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 17.128208, "wall_duration_ms": 69.15795803070068, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 16.984750000000002, "wall_duration_ms": 69.73170815035701, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "warmup_results": [{"success": true, "duration_ms": 16.993249999999996, "wall_duration_ms": 66.89062481746078, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}, {"success": true, "duration_ms": 16.903833, "wall_duration_ms": 67.40875029936433, "checksum": 45126045, "clock": "performance.now", "category": "Graphs & Resolution", "error": null}], "successful_iterations": 5, "failed_iterations": 0, "checksum_status": "PASS", "comparisons": {"r8": {"speedup": 52.299996307886126, "label": "52.30x faster"}, "v8_turbofan": {"speedup": 0.37083512837253874, "label": "2.70x slower"}, "v8_jitless": {"speedup": 1.0, "label": "1.00x (Base)"}}}}}};
+
+        function formatEngineHeader(name) {
+            const parenIdx = name.indexOf("(");
+            if (parenIdx !== -1) {
+                const main = name.substring(0, parenIdx).trim();
+                const paren = name.substring(parenIdx).trim();
+                return `<span class="eng-header-main">${main}</span><span class="eng-header-sub">${paren}</span>`;
+            }
+            return `<span class="eng-header-main">${name}</span>`;
+        }
+
+        // Comparisons and parity are validated in Python, never recomputed here.
+        function validatedComparison(result, baselineId) {
+            return result?.comparisons?.[baselineId] ??
+                { speedup: null, label: "n/a (unavailable)" };
+        }
+        function validatedParity(result) {
+            return !!result && !result.error && result.checksum_status === "PASS";
+        }
+        function usableTiming(result) {
+            return validatedParity(result) && Number.isFinite(result.mean) && result.mean > 0;
+        }
+        function formatNumber(value) {
+            return Number.isFinite(value) ? value.toFixed(2) : "n/a";
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (!reportData) return;
+
+            const engines = reportData.engines || [];
+            const benchmarks = reportData.benchmarks || [];
+            const results = reportData.results || {};
+            const config = reportData.config || {};
+
+            // Render Header & Meta
+            document.getElementById("generated-at").textContent = "Generated: " + new Date(reportData.timestamp).toLocaleString();
+            document.getElementById("iterations-meta").textContent = `${config.iterations ?? 5} Iterations / ${config.warmup ?? 2} Fresh-process Warmups`;
+
+            document.getElementById("card-engine-count").textContent = engines.length;
+            document.getElementById("card-engine-list").textContent = engines.map(e => e.name).join(", ");
+            document.getElementById("card-bench-count").textContent = benchmarks.length;
+
+            // Checksum verification
+            let totalChecks = 0;
+            let passedChecks = 0;
+            benchmarks.forEach(b => {
+                const bRes = results[b.id] || {};
+                engines.forEach(e => {
+                    totalChecks++;
+                    if (validatedParity(bRes[e.id])) passedChecks++;
+                });
+            });
+
+            const parityPct = totalChecks > 0 ? ((passedChecks / totalChecks) * 100).toFixed(0) : 0;
+            document.getElementById("card-parity").textContent = parityPct + "% PASS";
+            document.getElementById("card-parity-sub").textContent = `${passedChecks}/${totalChecks} engine/workload results match expected.json`;
+
+            // Only complete, verified suites with positive times are eligible.
+            const eligible = engines.filter(e => benchmarks.length > 0 &&
+                benchmarks.every(b => usableTiming(results[b.id]?.[e.id])));
+            const totals = Object.fromEntries(eligible.map(e => [e.id,
+                benchmarks.reduce((sum, b) => sum + results[b.id][e.id].mean, 0)]));
+            const fastestEngine = eligible.sort((a, b) => totals[a.id] - totals[b.id])[0];
+            document.getElementById("card-fastest").textContent = fastestEngine?.name ?? "n/a";
+            document.getElementById("card-fastest-sub").textContent = fastestEngine
+                ? `Sum of kernel means: ${totals[fastestEngine.id].toFixed(1)} ms`
+                : "Requires a complete verified suite with positive times";
+
+            const startupBody = document.getElementById("startup-tbody");
+            engines.forEach(e => {
+                const startup = reportData.startup?.[e.id];
+                const stats = startup?.stats;
+                const row = document.createElement("tr");
+                const valid = startup && !startup.error && startup.samples?.length > 0;
+                row.innerHTML = `<td>${e.name}</td><td>${valid ? formatNumber(stats.mean) : "ERR"}</td>
+                    <td>${valid ? formatNumber(stats.median) : "ERR"}</td>
+                    <td>${valid ? formatNumber(stats.std_dev) : "ERR"}</td>
+                    <td>${(e.clocks || []).join(", ") || "unknown"}</td>`;
+                startupBody.appendChild(row);
+            });
+
+            // Render Legend
+            const legendContainer = document.getElementById("engine-legend");
+            engines.forEach(e => {
+                const item = document.createElement("div");
+                item.className = "legend-item";
+                const typeTag = (e.type || "engine").toUpperCase();
+                const backendTag = e.engine_backend || "VM";
+                item.innerHTML = `<span class="legend-dot" style="background: ${e.color || '#58a6ff'}"></span><strong>${e.name}</strong> <span style="font-size: 0.75rem; opacity: 0.8;">[${typeTag}: ${backendTag}]</span>`;
+                legendContainer.appendChild(item);
+            });
+
+            // Application State: Matrix View is the default
+            let currentBaselineId = config.baseline || (engines.some(e => e.id === "v8_turbofan") ? "v8_turbofan" : engines[0]?.id);
+            let selectedEngines = new Set(engines.map(e => e.id)); // All selected by default
+            let alwaysShowBaseline = false;
+            let currentView = "matrix";
+            let sortCol = "benchmark";
+            let sortAsc = true;
+
+            // Populate Baseline Selector Dropdown
+            const baselineSelect = document.getElementById("baseline-select");
+            engines.forEach(e => {
+                const opt = document.createElement("option");
+                opt.value = e.id;
+                const typeTag = (e.type || "engine").toUpperCase();
+                opt.textContent = `${e.name} [${typeTag}]`;
+                if (e.id === currentBaselineId) opt.selected = true;
+                baselineSelect.appendChild(opt);
+            });
+
+            // Populate Engine Checkbox Pills
+            const pillsContainer = document.getElementById("engine-pills-container");
+            engines.forEach(e => {
+                const label = document.createElement("label");
+                label.className = "engine-pill active";
+                label.style.setProperty("--pill-color", e.color || "#58a6ff");
+
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.value = e.id;
+                cb.checked = true;
+
+                const dot = document.createElement("span");
+                dot.className = "pill-dot";
+
+                const text = document.createElement("span");
+                text.className = "pill-name";
+                text.textContent = e.name;
+
+                label.appendChild(cb);
+                label.appendChild(dot);
+                label.appendChild(text);
+
+                cb.addEventListener("change", () => {
+                    if (cb.checked) {
+                        selectedEngines.add(e.id);
+                        label.classList.add("active");
+                    } else {
+                        selectedEngines.delete(e.id);
+                        label.classList.remove("active");
+                    }
+                    renderAll();
+                });
+
+                pillsContainer.appendChild(label);
+            });
+
+            function isEngineVisible(eId) {
+                if (selectedEngines.has(eId)) return true;
+                if (alwaysShowBaseline && eId === currentBaselineId) return true;
+                return false;
+            }
+
+            function updatePillStyles() {
+                pillsContainer.querySelectorAll(".engine-pill").forEach(label => {
+                    const cb = label.querySelector("input");
+                    cb.checked = selectedEngines.has(cb.value);
+                    if (cb.checked) {
+                        label.classList.add("active");
+                    } else {
+                        label.classList.remove("active");
+                    }
+                });
+            }
+
+            document.getElementById("btn-select-all").addEventListener("click", () => {
+                selectedEngines = new Set(engines.map(e => e.id));
+                updatePillStyles();
+                renderAll();
+            });
+
+            document.getElementById("btn-select-engines").addEventListener("click", () => {
+                selectedEngines = new Set(engines.filter(e => e.type === "engine").map(e => e.id));
+                updatePillStyles();
+                renderAll();
+            });
+
+            document.getElementById("btn-select-runtimes").addEventListener("click", () => {
+                selectedEngines = new Set(engines.filter(e => e.type === "runtime").map(e => e.id));
+                updatePillStyles();
+                renderAll();
+            });
+
+            // Initialize Charts
+            const chartLabels = benchmarks.map(b => b.name);
+
+            const timeChart = new Chart(document.getElementById("timeChart"), {
+                type: "bar",
+                data: {
+                    labels: chartLabels,
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: "#f0f6fc" } }
+                    },
+                    scales: {
+                        x: { ticks: { color: "#8b949e" }, grid: { color: "#2e3846" } },
+                        y: {
+                            ticks: { color: "#8b949e" },
+                            grid: { color: "#2e3846" },
+                            title: { display: true, text: "Duration (ms) - Lower is Better", color: "#8b949e" }
+                        }
+                    }
+                }
+            });
+
+            const speedupChart = new Chart(document.getElementById("speedupChart"), {
+                type: "bar",
+                data: {
+                    labels: chartLabels,
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: "#f0f6fc" } }
+                    },
+                    scales: {
+                        x: { ticks: { color: "#8b949e" }, grid: { color: "#2e3846" } },
+                        y: {
+                            ticks: { color: "#8b949e" },
+                            grid: { color: "#2e3846" },
+                            title: { display: true, text: "Speedup Factor vs Baseline (1.0 = Baseline)", color: "#8b949e" }
+                        }
+                    }
+                }
+            });
+
+            function updateCharts() {
+                const visibleEngines = engines.filter(e => isEngineVisible(e.id));
+
+                timeChart.data.datasets = visibleEngines.map(e => ({
+                    label: e.name,
+                    backgroundColor: e.color,
+                    borderColor: e.color,
+                    borderWidth: 1,
+                    data: benchmarks.map(b => {
+                        const r = results[b.id]?.[e.id];
+                        return usableTiming(r) ? r.mean : null;
+                    })
+                }));
+                timeChart.update();
+
+                const baseEng = engines.find(e => e.id === currentBaselineId);
+                const baseName = baseEng ? baseEng.name : currentBaselineId;
+
+                speedupChart.data.datasets = visibleEngines.map(e => ({
+                    label: e.name,
+                    backgroundColor: e.color,
+                    borderColor: e.color,
+                    borderWidth: 1,
+                    data: benchmarks.map(b => {
+                        const bRes = results[b.id] || {};
+                        return validatedComparison(bRes[e.id], currentBaselineId).speedup;
+                    })
+                }));
+
+                speedupChart.options.scales.y.title.text = `Speedup Factor vs ${baseName} (1.0 = Baseline)`;
+                document.getElementById("speedup-chart-title").textContent = `Relative Speedup vs Baseline: ${baseName} (Higher is Better)`;
+                speedupChart.update();
+            }
+
+            // Matrix Table Rendering
+            function renderMatrixTable() {
+                const thead = document.getElementById("matrix-thead");
+                const tbody = document.getElementById("matrix-tbody");
+                thead.innerHTML = "";
+                tbody.innerHTML = "";
+
+                const visibleEngines = engines.filter(e => isEngineVisible(e.id));
+
+                const trHead = document.createElement("tr");
+                trHead.innerHTML = `
+                    <th style="vertical-align: bottom; padding-bottom: 12px;">Benchmark</th>
+                    <th style="vertical-align: bottom; padding-bottom: 12px;">Category</th>
+                    <th style="vertical-align: bottom; padding-bottom: 12px;">Author</th>
+                `;
+                visibleEngines.forEach(e => {
+                    const isBase = (e.id === currentBaselineId);
+                    const typeBadge = e.type === "engine"
+                        ? `<span class="badge badge-engine">ENGINE</span>`
+                        : `<span class="badge badge-runtime">RUNTIME</span>`;
+                    const baseBadge = isBase ? `<span class="badge badge-baseline">BASE</span>` : "";
+
+                    trHead.innerHTML += `
+                        <th class="matrix-engine-header" style="color: ${e.color};">
+                            <div class="matrix-header-box">
+                                <div class="matrix-header-title">
+                                    ${formatEngineHeader(e.name)}
+                                </div>
+                                <div class="matrix-header-badges">
+                                    ${typeBadge}
+                                    ${baseBadge}
+                                </div>
+                            </div>
+                        </th>
+                    `;
+                });
+                thead.appendChild(trHead);
+
+                benchmarks.forEach(b => {
+                    const bRes = results[b.id] || {};
+
+                    let fastestMean = Infinity;
+                    let fastestId = null;
+                    visibleEngines.forEach(e => {
+                        const m = bRes[e.id]?.mean;
+                        if (usableTiming(bRes[e.id]) && m < fastestMean) {
+                            fastestMean = m;
+                            fastestId = e.id;
+                        }
+                    });
+
+                    const tr = document.createElement("tr");
+                    tr.innerHTML = `
+                        <td><strong>${b.name}</strong></td>
+                        <td>${b.category}</td>
+                        <td><small style="color: var(--text-secondary)">${b.author || 'Standard'}</small></td>
+                    `;
+
+                    visibleEngines.forEach(e => {
+                        const r = bRes[e.id];
+                        if (!r) {
+                            tr.innerHTML += `<td style="text-align: center;"><span style="color: var(--text-muted);">-</span></td>`;
+                            return;
+                        }
+
+                        const isBase = (e.id === currentBaselineId);
+                        const isBest = (e.id === fastestId && visibleEngines.length > 1);
+                        const comparison = validatedComparison(r, currentBaselineId);
+                        const speedupSub = `<div style="font-size:0.75rem;">${comparison.label}</div>
+                            <div>${r.checksum_status || "UNVERIFIED"}</div>`;
+
+                        const bestClass = isBest ? "matrix-cell-best" : "";
+                        tr.innerHTML += `
+                            <td style="text-align: center;">
+                                <div class="${bestClass}">
+                                    <div>${r.error ? "ERR" : formatNumber(r.mean) + " ms"}</div>
+                                    ${speedupSub}
+                                </div>
+                            </td>
+                        `;
+                    });
+
+                    tbody.appendChild(tr);
+                });
+
+                const countEl = document.getElementById("table-stats-count");
+                countEl.textContent = `Showing ${benchmarks.length} benchmarks × ${visibleEngines.length} engines`;
+            }
+
+            // Flat Table Rendering
+            function renderFlatTable() {
+                const tbody = document.getElementById("summary-tbody");
+                tbody.innerHTML = "";
+
+                const baseEng = engines.find(e => e.id === currentBaselineId);
+                const baseName = baseEng ? baseEng.name : currentBaselineId;
+
+                const rows = [];
+                benchmarks.forEach(b => {
+                    const bRes = results[b.id] || {};
+
+                    engines.forEach(e => {
+                        if (!isEngineVisible(e.id)) return;
+
+                        const r = bRes[e.id];
+                        if (!r) return;
+
+                        const isBaseline = (e.id === currentBaselineId);
+                        const comparison = validatedComparison(r, currentBaselineId);
+                        const speedup = comparison.speedup;
+                        const checksumMatch = validatedParity(r);
+
+                        rows.push({
+                            b,
+                            e,
+                            r,
+                            isBaseline,
+                            speedup,
+                            comparison,
+                            checksumMatch
+                        });
+                    });
+                });
+
+                // Update baseline indicator note
+                const noteEl = document.getElementById("baseline-status-note");
+                const baselineInView = isEngineVisible(currentBaselineId);
+                if (!baselineInView && rows.length > 0) {
+                    noteEl.innerHTML = `ℹ️ <strong>Baseline Notice:</strong> Relative metrics are calculated against <strong>${baseName}</strong> (unselected in compare checklist).`;
+                    noteEl.style.display = "flex";
+                } else {
+                    noteEl.style.display = "none";
+                }
+
+                // Sorting
+                rows.sort((a, b) => {
+                    let res = 0;
+                    switch (sortCol) {
+                        case "benchmark":
+                            res = a.b.name.localeCompare(b.b.name);
+                            break;
+                        case "category":
+                            res = a.b.category.localeCompare(b.b.category);
+                            break;
+                        case "author":
+                            res = (a.b.author || '').localeCompare(b.b.author || '');
+                            break;
+                        case "target":
+                            res = a.e.name.localeCompare(b.e.name);
+                            break;
+                        case "type":
+                            res = a.e.type.localeCompare(b.e.type);
+                            break;
+                        case "backend":
+                            res = (a.e.engine_backend || '').localeCompare(b.e.engine_backend || '');
+                            break;
+                        case "mean":
+                            res = a.r.mean - b.r.mean;
+                            break;
+                        case "median":
+                            res = a.r.median - b.r.median;
+                            break;
+                        case "stddev":
+                            res = a.r.std_dev - b.r.std_dev;
+                            break;
+                        case "speedup":
+                            if (a.speedup === null || b.speedup === null) {
+                                if (a.speedup === b.speedup) return 0;
+                                return a.speedup === null ? 1 : -1;
+                            }
+                            res = a.speedup - b.speedup;
+                            break;
+                        case "checksum":
+                            res = (a.checksumMatch ? 1 : 0) - (b.checksumMatch ? 1 : 0);
+                            break;
+                        default:
+                            res = 0;
+                    }
+                    return sortAsc ? res : -res;
+                });
+
+                // Render Rows
+                rows.forEach(item => {
+                    const tr = document.createElement("tr");
+                    if (item.isBaseline) {
+                        tr.className = "row-is-baseline";
+                    }
+
+                    const speedupHtml = `<span>${item.comparison.label}</span>`;
+                    const badge = item.checksumMatch
+                        ? `<span class="badge badge-pass">PASS (${item.r.checksum})</span>`
+                        : `<span class="badge badge-fail">${item.r.checksum_status || "UNVERIFIED"}</span>`;
+
+                    const typeBadge = item.e.type === "engine"
+                        ? `<span class="badge badge-engine">ENGINE</span>`
+                        : `<span class="badge badge-runtime">RUNTIME</span>`;
+
+                    tr.innerHTML = `
+                        <td><strong>${item.b.name}</strong></td>
+                        <td>${item.b.category}</td>
+                        <td><small style="color: var(--text-secondary)">${item.b.author || 'Standard'}</small></td>
+                        <td><span style="color: ${item.e.color}">●</span> <strong>${item.e.name}</strong></td>
+                        <td>${typeBadge}</td>
+                        <td><small style="color: var(--text-secondary)">${item.e.engine_backend || 'VM'}</small></td>
+                        <td><strong>${item.r.error ? "ERR" : formatNumber(item.r.mean)}</strong></td>
+                        <td>${item.r.error ? "ERR" : formatNumber(item.r.median)}</td>
+                        <td>±${item.r.error ? "ERR" : formatNumber(item.r.std_dev)}</td>
+                        <td>${speedupHtml}</td>
+                        <td>${badge}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                const emptyEl = document.getElementById("empty-state");
+                const countEl = document.getElementById("table-stats-count");
+                if (rows.length === 0) {
+                    emptyEl.style.display = "block";
+                    countEl.textContent = `0 results found`;
+                } else {
+                    emptyEl.style.display = "none";
+                    countEl.textContent = `Showing ${rows.length} measurements across ${benchmarks.length} workloads`;
+                }
+            }
+
+            function renderTables() {
+                if (currentView === "matrix") {
+                    document.getElementById("matrix-table").style.display = "table";
+                    document.getElementById("summary-table").style.display = "none";
+                    renderMatrixTable();
+                } else {
+                    document.getElementById("matrix-table").style.display = "none";
+                    document.getElementById("summary-table").style.display = "table";
+                    renderFlatTable();
+                }
+            }
+
+            function renderAll() {
+                updateCharts();
+                renderTables();
+            }
+
+            // Event Listeners
+            baselineSelect.addEventListener("change", (e) => {
+                currentBaselineId = e.target.value;
+                renderAll();
+            });
+
+            document.querySelectorAll("#view-mode .btn-toggle").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll("#view-mode .btn-toggle").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    currentView = btn.dataset.view;
+                    renderTables();
+                });
+            });
+
+            const alwaysShowCheckbox = document.getElementById("always-show-baseline");
+            alwaysShowCheckbox.checked = false;
+            alwaysShowCheckbox.addEventListener("change", (e) => {
+                alwaysShowBaseline = e.target.checked;
+                renderAll();
+            });
+
+            // Sorting event listeners on flat table headers
+            document.querySelectorAll("#summary-table th.sortable").forEach(th => {
+                th.addEventListener("click", () => {
+                    const col = th.dataset.col;
+                    if (sortCol === col) {
+                        sortAsc = !sortAsc;
+                    } else {
+                        sortCol = col;
+                        sortAsc = (col === "speedup") ? false : true;
+                    }
+
+                    document.querySelectorAll("#summary-table th.sortable").forEach(h => {
+                        h.classList.remove("asc", "desc");
+                        h.querySelector(".sort-icon").textContent = "↕";
+                    });
+
+                    th.classList.add(sortAsc ? "asc" : "desc");
+                    th.querySelector(".sort-icon").textContent = sortAsc ? "▲" : "▼";
+
+                    renderFlatTable();
+                });
+            });
+
+            // Initial Render
+            renderAll();
+        });
+    </script>
+</body>
+</html>
