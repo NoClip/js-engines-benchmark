@@ -80,29 +80,28 @@ A separate deterministic inspection of saved JSON confirmed **36/36 PASS results
 
 Empty-script whole-process startup/exit time:
 
-- `r8`: 6.07 ms mean, 1.35 ms sample stddev (five samples).
 - `v8_turbofan`: 51.39 ms mean, 3.29 ms sample stddev (five samples).
 - `v8_jitless`: 50.52 ms mean, 1.08 ms sample stddev (five samples).
 
 For every benchmark below, each cell gives **in-script mean / (empty-script mean ÷ in-script mean × 100)**. These percentages compare metric scales; they are not the startup fraction of a measured whole benchmark process and no startup is subtracted.
 
 ```text
-ID                        r8             v8_turbofan              v8_jitless
-01        2991.44 ms / 0.20%      30.83 ms / 166.67%       62.16 ms / 81.28%
-02        1452.63 ms / 0.42%      2.98 ms / 1727.37%      24.77 ms / 203.93%
-03        3777.28 ms / 0.16%      106.01 ms / 48.47%      210.64 ms / 23.98%
-04        1315.72 ms / 0.46%      4.37 ms / 1175.96%      22.94 ms / 220.26%
-05        1073.29 ms / 0.57%      4.68 ms / 1098.51%      16.27 ms / 310.61%
-06        2336.11 ms / 0.26%      36.16 ms / 142.10%       71.44 ms / 70.72%
-07        4680.59 ms / 0.13%       9.51 ms / 540.37%       74.55 ms / 67.77%
-08        3082.27 ms / 0.20%       5.56 ms / 924.20%      42.05 ms / 120.14%
-09       15136.53 ms / 0.04%      127.99 ms / 40.15%      283.61 ms / 17.81%
-10         608.63 ms / 1.00%      1.11 ms / 4628.09%      21.13 ms / 239.06%
-11        1234.96 ms / 0.49%      18.78 ms / 273.59%      36.31 ms / 139.15%
-12        1195.44 ms / 0.51%       6.39 ms / 804.39%      17.06 ms / 296.09%
+ID                        v8_turbofan              v8_jitless
+01        30.83 ms / 166.67%       62.16 ms / 81.28%
+02        2.98 ms / 1727.37%      24.77 ms / 203.93%
+03        106.01 ms / 48.47%      210.64 ms / 23.98%
+04        4.37 ms / 1175.96%      22.94 ms / 220.26%
+05        4.68 ms / 1098.51%      16.27 ms / 310.61%
+06        36.16 ms / 142.10%       71.44 ms / 70.72%
+07        9.51 ms / 540.37%       74.55 ms / 67.77%
+08        5.56 ms / 924.20%      42.05 ms / 120.14%
+09       127.99 ms / 40.15%      283.61 ms / 17.81%
+10         1.11 ms / 4628.09%      21.13 ms / 239.06%
+11        18.78 ms / 273.59%      36.31 ms / 139.15%
+12        6.39 ms / 804.39%      17.06 ms / 296.09%
 ```
 
-Some samples had substantial dispersion: Node default 01 was 30.83 ±18.18 ms, and R8 09 was 15136.53 ±5102.67 ms (sample stddev). Short Node kernels and this variability limit precision; one session is not a reproducibility study. Two-session run-to-run spread remains **NOT MEASURED**.
+Some samples had substantial dispersion: Node default 01 was 30.83 ±18.18 ms (sample stddev). Short Node kernels and this variability limit precision; one session is not a reproducibility study. Two-session run-to-run spread remains **NOT MEASURED**.
 
 Local evidence, intentionally excluded from Git: `.scratch/full-suite.log`, `.scratch/full-suite/latest.json`, `.scratch/full-suite/summary.md`, `.scratch/full-suite/report.html`, and `.scratch/expected-generation.json`. The committed numbers above preserve the session's essential evidence.
 
