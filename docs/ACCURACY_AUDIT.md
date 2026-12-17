@@ -6,7 +6,7 @@ The table preserves the original verdicts/evidence as historical findings. Its *
 
 Original scope: `runner.py`, `engines.json`, the 12 numbered benchmarks, and the report template where it affects interpretation, inspected at `a53180f`. No instruction/task files were found in the checked repository/ancestor locations. The first audit left benchmarks unchanged; the follow-up changes only the numbered benchmarks requested by the owner. No downloads, installs or pushes. The owner's `12_test.js` and `12_test2.js` were not opened or changed.
 
-Initial environment checks on 2026-12-12: Darwin 27.2.0 arm64; Python 3.13.5; Node v26.15.0 / V8 14.6.202.34-node.58 at `/opt/homebrew/Cellar/node/26.15.0/bin/node`; NODE_OPTIONS absent from the version probe. R8 at `/Volumes/Data/Home/Work/r8/target/release/r8` reports `r8 12.8.0 (based on Google V8 12.8)`. SHA-256: R8 `f62d5cb9651f3c92db3af46a5cdbe54564c0f121a01bc6b429b06a3213c7d796`; Node `d43ee9b814f9cfa96b87fb42325cedeecd7f16d4e3883f823dcf3f4073241cc9`. The release-directory location identifies the selected binary, not its build options.
+Initial environment checks on 2026-12-12: Darwin 27.2.0 arm64; Python 3.13.5; Node v26.15.0 / V8 14.6.202.34-node.58 at `/opt/homebrew/Cellar/node/26.15.0/bin/node`; NODE_OPTIONS absent from the version probe. R8 at `/path/to/r8/target/release/r8` reports `r8 12.8.0 (based on Google V8 12.8)`. SHA-256: R8 `f62d5cb9651f3c92db3af46a5cdbe54564c0f121a01bc6b429b06a3213c7d796`; Node `d43ee9b814f9cfa96b87fb42325cedeecd7f16d4e3883f823dcf3f4073241cc9`. The release-directory location identifies the selected binary, not its build options.
 
 **Original measurement limit (before the follow-up):** the request to create the scratch harness stalled at filesystem approval and was interrupted before execution. At the owner's direction, engine timing experiments were not repeated. **NOT MEASURED** means no experimental result exists. Code inspection and deterministic mocked tests below are not engine timing evidence.
 
@@ -67,7 +67,7 @@ Validation: `python3 -B -m unittest discover -s tests -v` — **33 tests passed*
 The requested 12-benchmark, three-engine session completed on **2026-12-13 at 00:06:37 Africa/Cairo** (2026-12-12 22:06:37 UTC), with exit code **0**, in **305.901 seconds**. Defaults were two fresh-process warmups and five measured processes per engine/benchmark. The only additional reporting option was `--output-dir .scratch/full-suite` so generated files stayed in the ignored scratch directory.
 
 ```bash
-R8_PATH=/Volumes/Data/Home/Work/r8/target/release/r8 python3 -B runner.py \
+R8_PATH=/path/to/r8/target/release/r8 python3 -B runner.py \
   --engines r8 v8_turbofan v8_jitless --baseline v8_turbofan \
   --benchmarks 01_arithmetic_loop 02_recursive_fibonacci \
     03_object_shape_transitions 04_typedarray_throughput 05_array_dynamic_ops \

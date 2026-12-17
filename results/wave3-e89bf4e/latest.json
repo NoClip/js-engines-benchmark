@@ -12,7 +12,7 @@
       "name": "R8 (Rust V8)",
       "type": "engine",
       "engine_backend": "Rust V8",
-      "command": "/Volumes/Data/Home/Work/r8/target/release/r8",
+      "command": "/path/to/r8/target/release/r8",
       "args": [
         "{file}"
       ],

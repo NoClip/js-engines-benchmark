@@ -19,9 +19,9 @@ class ProtocolTests(unittest.TestCase):
             with patch.object(runner.time, "perf_counter", side_effect=[10, 10.005]):
                 result = runner.run_single_benchmark(
                     {"command": "fake-node", "args": ["--jitless", "{file}"]},
-                    Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"))
+                    Path("/bench-audit/audit-fixture.js"))
         self.assertEqual(launch.call_args.args[0],
-                         ["fake-node", "--jitless", "/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"])
+                         ["fake-node", "--jitless", "/bench-audit/audit-fixture.js"])
         self.assertEqual(launch.call_args.kwargs["timeout"], 30)
         return result
 
@@ -75,7 +75,7 @@ class ProtocolTests(unittest.TestCase):
         with patch.object(runner.subprocess, "run",
                           side_effect=subprocess.TimeoutExpired("fake-node", 30)):
             result = runner.run_single_benchmark(
-                {"command": "fake-node"}, Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js"))
+                {"command": "fake-node"}, Path("/bench-audit/audit-fixture.js"))
         self.assertFalse(result["success"])
         self.assertEqual(result["error"], "Timeout after 30s")
 
@@ -122,7 +122,7 @@ class SummaryTests(unittest.TestCase):
             files[Path(path).name] = stream
             return contextlib.nullcontext(stream)
         argv = ["runner.py", "--iterations", str(iterations), "--warmup", str(warmup),
-                "--no-html", "--output-dir", "/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-output"]
+                "--no-html", "--output-dir", "/bench-audit/audit-output"]
         stdout = io.StringIO()
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.object(sys, "argv", argv))
@@ -133,7 +133,7 @@ class SummaryTests(unittest.TestCase):
             stack.enter_context(patch.object(runner, "load_expected_checksums",
                                              return_value={"audit-fixture": expected} if expected is not None else {}))
             stack.enter_context(patch.object(runner, "discover_benchmarks",
-                                             return_value=[Path("/Users/bassam/.paseo/worktrees/1jvariur/audit-benchmark-accuracy/.scratch/audit-fixture.js")]))
+                                             return_value=[Path("/bench-audit/audit-fixture.js")]))
             stack.enter_context(patch.object(Path, "exists", return_value=False))
             stack.enter_context(patch.object(Path, "mkdir"))
             stack.enter_context(patch("builtins.open", side_effect=open_output))
